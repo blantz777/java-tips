@@ -1,0 +1,253 @@
+/*
+ * Copyright (C) 2026 Brian Lantz
+ *
+ * This program is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation, either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+ * PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+package com.lantz.javatips;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.lantz.cloudchat.CloudChatException;
+import com.lantz.cloudchat.CloudChatProvider;
+import com.lantz.cloudchat.CloudChatRequest;
+import com.lantz.cloudchat.CloudChatResponse;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class TipWriterTest {
+
+  /** Answers with what it is given, in turn; an exception given is thrown. */
+  static final class Chat implements CloudChatProvider {
+    final Deque<Object> replies = new ArrayDeque<>();
+    final List<CloudChatRequest> asked = new ArrayList<>();
+
+    List<CloudChatRequest> asked() {
+      return asked;
+    }
+
+    Chat(final Object... replies) {
+      this.replies.addAll(List.of(replies));
+    }
+
+    @Override
+    public String name() {
+      return "test";
+    }
+
+    @Override
+    public CloudChatResponse send(final CloudChatRequest request) {
+      asked.add(request);
+      final Object reply = replies.remove();
+      if (reply instanceof CloudChatException e) throw e;
+      return new CloudChatResponse((String) reply, "stop");
+    }
+  }
+
+  private static final String OK = "OK";
+
+  private static final String GOOD =
+      "{\"headline\": \"H\", \"point\": \"P\", \"before\": {\"label\": \"Before\", \"code\": true,"
+          + " \"lines\": [\"static int one() { return 1; }\"]}, \"after\": {\"label\": \"After\","
+          + " \"code\": false, \"lines\": [\"Fine.\"]}, \"verdict\": \"V\", \"post\": \"X\","
+          + " \"preview\": \"\"}";
+
+  private static TipWriter writer(final Chat chat) {
+    return new TipWriter(chat, "writer", "checker", new CodeCheck());
+  }
+
+  @Test
+  void aPosterIsWrittenByOneModelAndReadByAnotherAsACheck() {
+    final Chat chat =
+        new Chat("Here it is:\n```json\n" + GOOD + "\n```", OK + ", all of it correct.");
+    final TipWriter.Written written = writer(chat).write(Samples.topic(), List.of());
+    assertThat(written.problem()).isEmpty();
+    assertThat(written.content()).isNotNull();
+    assertThat(written.content().headline()).isEqualTo("H");
+    assertThat(chat.asked).hasSize(2);
+    assertThat(chat.asked.get(0).model()).isEqualTo("writer");
+    assertThat(chat.asked.get(0).userPrompt()).contains("Topic: A one. The point: The point.");
+    assertThat(chat.asked.get(1).model()).isEqualTo("checker");
+    assertThat(chat.asked.get(1).userPrompt()).contains("\"headline\" : \"H\"");
+  }
+
+  @Test
+  void aVetoedPostersReasonsAreToldToTheWriter() {
+    final Chat chat = new Chat(GOOD, OK);
+    writer(chat).write(Samples.topic(), List.of("dull", "cluttered"));
+    assertThat(chat.asked.get(0).userPrompt())
+        .contains("saying: dull; cluttered. Make this one different.");
+  }
+
+  @Test
+  void aReviewerWhoFindsAMistakeSendsTheWriterBackWithWhatWasFound() {
+    final Chat chat = new Chat(GOOD, "The verdict is wrong.", GOOD, "OK");
+    final TipWriter.Written written = writer(chat).write(Samples.topic(), List.of());
+    assertThat(written.content()).isNotNull();
+    assertThat(chat.asked.get(2).userPrompt())
+        .contains("An earlier try was refused: a reviewer found: The verdict is wrong.");
+  }
+
+  @Test
+  void codeThatDoesNotCompileIsRefused() {
+    final String broken = GOOD.replace("return 1;", "return \\\"x\\\";");
+    final Chat chat = new Chat(broken, GOOD, OK);
+    assertThat(writer(chat).write(Samples.topic(), List.of()).content()).isNotNull();
+    assertThat(chat.asked.get(1).userPrompt())
+        .contains("the code of \"Before\" does not compile: line 1: ");
+  }
+
+  @Test
+  void aPreviewTipIsCompiledWithPreviewsOn() {
+    final String preview =
+        GOOD.replace("static int one() { return 1; }", "static void main() { }")
+            .replace("\"preview\": \"\"", "\"preview\": \"Java 25\"");
+    final TipWriter.Written written =
+        writer(new Chat(preview, OK)).write(Samples.topic(), List.of());
+    assertThat(written.content()).isNotNull();
+    assertThat(written.content().preview()).isEqualTo("Java 25");
+  }
+
+  @Test
+  void aPanelThatIsNotCodeIsNotCompiled() {
+    final String text =
+        GOOD.replace("\"code\": true", "\"code\": false")
+            .replace("static int one() { return 1; }", "not java");
+    assertThat(writer(new Chat(text, OK)).write(Samples.topic(), List.of()).content()).isNotNull();
+  }
+
+  @Test
+  void aSpringTipsCodeIsNotCompiledAndTheNoteSaysSo() {
+    final Topic spring = new Topic("s", "S", "p", "spring", 2, "before-after");
+    final String annotated =
+        GOOD.replace("static int one() { return 1; }", "@Transactional void save() { }");
+    final Chat chat = new Chat(annotated, OK);
+    final TipWriter.Written written = writer(chat).write(spring, List.of());
+    assertThat(written.content()).isNotNull();
+    assertThat(written.problem()).isEqualTo("Spring code is not compiled");
+    assertThat(chat.asked.get(0).userPrompt())
+        .contains("Spring's jars are not on the compile path");
+  }
+
+  @Test
+  void aTipWithNoCodeHasNothingToNote() {
+    final String text = GOOD.replace("\"code\": true", "\"code\": false");
+    assertThat(writer(new Chat(text, OK)).write(Samples.topic(), List.of()).problem()).isEmpty();
+  }
+
+  @Test
+  void withoutACompilerTheCodeIsNotCheckedAndTheTipSaysSo() {
+    final TipWriter noCompiler =
+        new TipWriter(new Chat(GOOD, OK), "writer", "checker", new CodeCheck(null));
+    assertThat(noCompiler.write(Samples.topic(), List.of()).problem()).contains("no Java compiler");
+  }
+
+  @Test
+  void aReplyThatIsNotThePosterIsRefusedAndAskedAgain() {
+    final Chat chat = new Chat("no json here", "{ not json }", "{\"headline\": 3}", GOOD, OK);
+    // Three tries, all refused: the fourth reply is not read. The third has no point.
+    final TipWriter.Written written = writer(chat).write(Samples.topic(), List.of());
+    assertThat(written.content()).isNull();
+    assertThat(written.problem())
+        .isEqualTo("no try passed its checks; the last was refused: the answer has no point");
+    assertThat(chat.asked).hasSize(3);
+    assertThat(chat.asked.get(1).userPrompt())
+        .contains("refused: the answer was not a JSON object.");
+  }
+
+  @Test
+  void aReplyWithPiecesMissingIsRefusedForWhatIsMissing() {
+    final String noHeadline = GOOD.replace("\"headline\": \"H\", ", "");
+    final String noLabel = GOOD.replace("\"label\": \"Before\", ", "");
+    final String linesNotAList = GOOD.replace("\"lines\": [\"Fine.\"]", "\"lines\": \"Fine.\"");
+    final Chat chat = new Chat(noHeadline, noLabel, linesNotAList);
+    assertThat(writer(chat).write(Samples.topic(), List.of()).content()).isNull();
+    assertThat(chat.asked.get(1).userPrompt()).contains("refused: the answer has no headline.");
+    assertThat(chat.asked.get(2).userPrompt()).contains("refused: the answer has no before panel.");
+  }
+
+  @Test
+  void aReplyWithoutAPreviewMarkerHasABlankOne() {
+    final TipWriter.Written written =
+        writer(new Chat(GOOD.replace(", \"preview\": \"\"", ""), OK))
+            .write(Samples.topic(), List.of());
+    assertThat(written.content().preview()).isEmpty();
+  }
+
+  @Test
+  void braceslessOrBackwardsBracesAreNotAnObject() {
+    final Chat chat = new Chat("} then {", "}{", "x");
+    assertThat(writer(chat).write(Samples.topic(), List.of()).problem())
+        .contains("not a JSON object");
+  }
+
+  @Test
+  void aShapeThatDoesNotFitThePosterIsRefused() {
+    final String longLine = "x".repeat(TipWriter.MAX_CODE_LINE + 1);
+    final List<String> cases =
+        List.of(
+            GOOD.replace("\"H\"", "\"" + "h".repeat(TipWriter.MAX_HEADLINE + 1) + "\""),
+            GOOD.replace("\"headline\": \"H\"", "\"headline\": \" \""),
+            GOOD.replace("\"Before\"", "\"" + "b".repeat(TipWriter.MAX_LABEL + 1) + "\""),
+            GOOD.replace("\"lines\": [\"Fine.\"]", "\"lines\": []"),
+            GOOD.replace(
+                "\"lines\": [\"Fine.\"]",
+                "\"lines\": [" + "\"a\",".repeat(TipWriter.MAX_LINES) + "\"a\"]"),
+            GOOD.replace("static int one() { return 1; }", longLine),
+            GOOD.replace("Fine.", "y".repeat(TipWriter.MAX_TEXT_LINE + 1)),
+            GOOD.replace(
+                "\"preview\": \"\"",
+                "\"preview\": \"" + "p".repeat(TipWriter.MAX_PREVIEW + 1) + "\""));
+    final List<String> why =
+        List.of(
+            "the headline is over 70 characters",
+            "the headline is empty",
+            "the label is over 20 characters",
+            "the panel \"After\" has 0 lines, and needs 1 to 12",
+            "the panel \"After\" has 13 lines, and needs 1 to 12",
+            "a line of \"Before\" is over 58 characters",
+            "a line of \"After\" is over 160 characters",
+            "the preview is over 12 characters");
+    for (int i = 0; i < cases.size(); i++) {
+      final Chat chat = new Chat(cases.get(i), GOOD, OK);
+      assertThat(writer(chat).write(Samples.topic(), List.of()).content())
+          .as(why.get(i))
+          .isNotNull();
+      assertThat(chat.asked.get(1).userPrompt())
+          .as(why.get(i))
+          .contains("refused: " + why.get(i) + ".");
+    }
+  }
+
+  @Test
+  void theOtherLimitsAreEnforcedToo() {
+    for (final String field : List.of("point", "verdict", "post")) {
+      final String cut =
+          GOOD.replaceFirst(
+              "\"" + field + "\": \"[^\"]*\"", "\"" + field + "\": \"" + "z".repeat(2000) + "\"");
+      final Chat chat = new Chat(cut, GOOD, OK);
+      assertThat(writer(chat).write(Samples.topic(), List.of()).content()).isNotNull();
+      assertThat(chat.asked.get(1).userPrompt()).contains("the " + field + " is over");
+    }
+  }
+
+  @Test
+  void whenAModelCantBeAskedThereIsNoPoster() {
+    final TipWriter.Written written =
+        writer(new Chat(new CloudChatException("down", null))).write(Samples.topic(), List.of());
+    assertThat(written.content()).isNull();
+    assertThat(written.problem()).isEqualTo("a model could not be asked: down");
+  }
+}

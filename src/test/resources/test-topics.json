@@ -1,0 +1,50 @@
+[
+  {
+    "id": "a1",
+    "title": "A1",
+    "point": "p",
+    "area": "core",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "a2",
+    "title": "A2",
+    "point": "p",
+    "area": "core",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "a3",
+    "title": "A3",
+    "point": "p",
+    "area": "core",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "a4",
+    "title": "A4",
+    "point": "p",
+    "area": "core",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "b1",
+    "title": "B1",
+    "point": "p",
+    "area": "core",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "c1",
+    "title": "C1",
+    "point": "p",
+    "area": "core",
+    "level": 3,
+    "template": "before-after"
+  }
+]

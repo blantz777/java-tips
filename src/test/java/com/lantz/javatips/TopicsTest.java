@@ -1,0 +1,55 @@
+/*
+ * Copyright (C) 2026 Brian Lantz
+ *
+ * This program is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation, either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+ * PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+package com.lantz.javatips;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.UncheckedIOException;
+import java.util.HashSet;
+import org.junit.jupiter.api.Test;
+
+class TopicsTest {
+
+  @Test
+  void thePoolThatComesWithTheAppIsWellFormed() {
+    final Topics topics = new Topics();
+    assertThat(topics.all()).hasSizeGreaterThan(30);
+    assertThat(topics.all()).extracting(Topic::id).doesNotHaveDuplicates();
+    assertThat(topics.all())
+        .allSatisfy(
+            t -> {
+              assertThat(t.level()).isBetween(1, 3);
+              assertThat(t.template()).isEqualTo("before-after");
+              assertThat(t.title()).isNotBlank();
+              assertThat(t.point()).endsWith(".");
+            });
+    assertThat(new HashSet<>(topics.all().stream().map(Topic::level).toList()))
+        .containsExactlyInAnyOrder(1, 2, 3);
+  }
+
+  @Test
+  void aTopicIsFoundByItsId() {
+    final Topics topics = new Topics("test-topics.json");
+    assertThat(topics.find("b1")).map(Topic::title).contains("B1");
+    assertThat(topics.find("zz")).isEmpty();
+  }
+
+  @Test
+  void aMissingPoolIsAnError() {
+    assertThatThrownBy(() -> new Topics("nope.json")).isInstanceOf(UncheckedIOException.class);
+  }
+}

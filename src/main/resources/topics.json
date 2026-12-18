@@ -1,0 +1,314 @@
+[
+  {
+    "id": "collections-hierarchy",
+    "title": "The Collection hierarchy in one picture",
+    "point": "Iterable, Collection, List, Set and Queue: what each promises, so you pick the right one.",
+    "area": "core",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "arrays-aslist",
+    "title": "Arrays.asList is a view, not a copy",
+    "point": "It is fixed-size and writes through to the array; add() throws.",
+    "area": "core",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "list-of-immutable",
+    "title": "List.of is immutable and hates nulls",
+    "point": "It throws on add and on null; List.copyOf is the safe copy.",
+    "area": "core",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "string-equals",
+    "title": "== compares references, equals compares text",
+    "point": "Why \"a\" == new String(\"a\") is false, and when interning hides it.",
+    "area": "core",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "optional-orelse",
+    "title": "orElse always evaluates its argument",
+    "point": "Use orElseGet when the fallback is expensive or has side effects.",
+    "area": "core",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "integer-cache",
+    "title": "The Integer cache makes == lie for small values",
+    "point": "Boxed values between -128 and 127 are shared; 1000 == 1000 is false.",
+    "area": "core",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "try-with-resources",
+    "title": "try-with-resources closes what you forget to",
+    "point": "Resources close in reverse order, and suppressed exceptions are kept.",
+    "area": "core",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "hashcode-equals",
+    "title": "Override equals and hashCode together",
+    "point": "A HashSet loses an object whose hashCode changed after insertion.",
+    "area": "core",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "stream-toList",
+    "title": "Stream.toList is unmodifiable, collect(toList()) is not promised",
+    "point": "Java 16's toList returns an unmodifiable list; the old collector gives no guarantee.",
+    "area": "java16",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "records",
+    "title": "A record is a class with its boilerplate removed",
+    "point": "Constructor, accessors, equals, hashCode and toString from one line.",
+    "area": "java16",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "sealed-interfaces",
+    "title": "Sealed types make a switch exhaustive",
+    "point": "The compiler knows every subtype, so a switch needs no default.",
+    "area": "java17",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "text-blocks",
+    "title": "Text blocks end the string-concatenation mess",
+    "point": "Triple quotes keep line breaks and strip the common indent.",
+    "area": "java15",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "switch-expressions",
+    "title": "switch as an expression returns a value",
+    "point": "Arrow cases do not fall through, and yield returns from a block.",
+    "area": "java14",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "pattern-instanceof",
+    "title": "Pattern matching for instanceof drops the cast",
+    "point": "if (o instanceof String s) binds s with no cast.",
+    "area": "java16",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "record-patterns",
+    "title": "Record patterns take a value apart in one step",
+    "point": "A switch can match Point(int x, int y) and bind both fields.",
+    "area": "java21",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "virtual-threads",
+    "title": "Virtual threads make blocking cheap again",
+    "point": "Thousands of blocking tasks, one thread per task, no pool tuning.",
+    "area": "java21",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "virtual-thread-pinning",
+    "title": "synchronized can pin a virtual thread",
+    "point": "Blocking inside synchronized holds the carrier; prefer ReentrantLock.",
+    "area": "java21",
+    "level": 3,
+    "template": "before-after"
+  },
+  {
+    "id": "sequenced-collections",
+    "title": "Sequenced collections add getFirst and getLast to every List",
+    "point": "Java 21 gives ordered collections one reversed() view and first/last access.",
+    "area": "java21",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "structured-concurrency",
+    "title": "Structured concurrency treats related tasks as one unit",
+    "point": "A scope forks subtasks and fails or cancels them together.",
+    "area": "java25",
+    "level": 3,
+    "template": "before-after"
+  },
+  {
+    "id": "scoped-values",
+    "title": "Scoped values replace ThreadLocal for one-way data",
+    "point": "Immutable, bound for a block, and cheap with virtual threads.",
+    "area": "java25",
+    "level": 3,
+    "template": "before-after"
+  },
+  {
+    "id": "var-inference",
+    "title": "var is inference, not dynamic typing",
+    "point": "The type is fixed at compile time; var hides noise, not meaning.",
+    "area": "java10",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "string-methods",
+    "title": "The String methods added since Java 11",
+    "point": "isBlank, strip, lines, repeat and formatted replace utility code.",
+    "area": "java11",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "http-client",
+    "title": "java.net.http.HttpClient replaces HttpURLConnection",
+    "point": "A fluent, async, HTTP/2-capable client in the JDK since Java 11.",
+    "area": "java11",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "completable-future-timeout",
+    "title": "CompletableFuture.orTimeout stops the wait",
+    "point": "Fail or complete after a deadline instead of blocking forever.",
+    "area": "java9",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "transactional-self-invocation",
+    "title": "@Transactional is ignored on a call from the same class",
+    "point": "The proxy is bypassed, so no transaction starts; move the method or inject the bean.",
+    "area": "spring",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "value-vs-config-properties",
+    "title": "@Value versus @ConfigurationProperties",
+    "point": "Typed, validated, grouped settings beat scattered string keys.",
+    "area": "spring",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "constructor-injection",
+    "title": "Constructor injection beats field injection",
+    "point": "Final fields, easy tests, and no hidden dependencies.",
+    "area": "spring",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "lazy-bean-cycle",
+    "title": "Circular dependencies are a design smell, not a Spring bug",
+    "point": "Break the cycle with an event or a third bean rather than @Lazy.",
+    "area": "spring",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "open-in-view",
+    "title": "spring.jpa.open-in-view hides lazy-loading queries",
+    "point": "It keeps a session open across the view, so N+1 queries slip into rendering.",
+    "area": "spring",
+    "level": 3,
+    "template": "before-after"
+  },
+  {
+    "id": "n-plus-one",
+    "title": "The N+1 query problem",
+    "point": "One query for the list and one per row; fetch join or batch size fixes it.",
+    "area": "spring",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "bean-scopes",
+    "title": "A singleton bean must be stateless",
+    "point": "Per-request state in a singleton is shared by every thread.",
+    "area": "spring",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "lombok-equals",
+    "title": "Lombok @Data and JPA entities do not mix",
+    "point": "Generated equals and hashCode on lazy relations can load the world.",
+    "area": "spring",
+    "level": 3,
+    "template": "before-after"
+  },
+  {
+    "id": "immutable-collections-copyof",
+    "title": "copyOf is cheap when it can be",
+    "point": "Set.copyOf of an immutable set returns the same instance.",
+    "area": "core",
+    "level": 3,
+    "template": "before-after"
+  },
+  {
+    "id": "bigdecimal-equals",
+    "title": "BigDecimal equals is scale-sensitive",
+    "point": "2.0 and 2.00 are not equal; use compareTo for numeric equality.",
+    "area": "core",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "double-money",
+    "title": "Never use double for money",
+    "point": "0.1 + 0.2 is not 0.3; use BigDecimal or integer cents.",
+    "area": "core",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "concurrent-hashmap-compute",
+    "title": "ConcurrentHashMap.compute is atomic, get-then-put is not",
+    "point": "Check-then-act on a shared map loses updates.",
+    "area": "core",
+    "level": 2,
+    "template": "before-after"
+  },
+  {
+    "id": "stringbuilder-loops",
+    "title": "String concatenation in a loop is quadratic",
+    "point": "Build with StringBuilder, or let a collector join.",
+    "area": "core",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "date-time",
+    "title": "Use java.time, not Date and Calendar",
+    "point": "Immutable, thread-safe types with clear time-zone handling.",
+    "area": "core",
+    "level": 1,
+    "template": "before-after"
+  },
+  {
+    "id": "enum-switch",
+    "title": "EnumMap and EnumSet are faster than HashMap and HashSet for enums",
+    "point": "Backed by arrays indexed by ordinal.",
+    "area": "core",
+    "level": 2,
+    "template": "before-after"
+  }
+]

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Java Tips</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main>
+    <h1>Java Tips</h1>
+    <p id="status" role="status">Loading…</p>
+    <section id="tip" hidden>
+      <h2 id="title"></h2>
+      <p id="point"></p>
+      <p id="note" class="note"></p>
+      <img id="poster" alt="The poster" hidden>
+      <pre id="post" hidden></pre>
+      <label id="reasonRow" hidden>Why? (optional)
+        <input id="reason" type="text" maxlength="200" placeholder="too basic, done to death, wrong, not today…">
+      </label>
+      <div id="buttons"></div>
+    </section>
+    <h3>Earlier</h3>
+    <ul id="earlier"></ul>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
