@@ -49,4 +49,14 @@ class ContentTest {
     assertThat(old).doesNotContain("template");
     assertThat(mapper.readValue(old, Content.class).template()).isEqualTo(Content.BEFORE_AFTER);
   }
+
+  @Test
+  void aBoxWithoutALabelOrNoteHasBlankOnes() {
+    final Content.Item item = new Content.Item(null, null, 2);
+    assertThat(item.label()).isEmpty();
+    assertThat(item.note()).isEmpty();
+    assertThat(item.depth()).isEqualTo(2);
+    assertThat(new Content.Item("L", "N", 0).label()).isEqualTo("L");
+    assertThat(new Content.Item("L", "N", 0).note()).isEqualTo("N");
+  }
 }

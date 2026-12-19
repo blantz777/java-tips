@@ -60,6 +60,15 @@ public class Poster {
   private static final Color EXAMPLE = new Color(0x2563EB);
   private static final Color EXPLANATION = new Color(0x0D9488);
   private static final Color BADGE = new Color(0xF59E0B);
+  private static final Color[] DEPTH = {
+    new Color(0x2563EB), new Color(0x0D9488), new Color(0x7C3AED), new Color(0xDB2777)
+  };
+  private static final int DIAGRAM_PAD = 24;
+  private static final int LABEL_PAD = 8;
+  private static final int ARROW = 48;
+  private static final int FLOW_BOX = 110;
+  private static final int TREE_BOX = 64;
+  private static final int TREE_STEP = 110;
 
   /** The poster as a PNG. */
   public byte[] png(final Content content) {
@@ -73,11 +82,19 @@ public class Poster {
       g.fillRect(0, 0, WIDTH, HEIGHT);
       int y = text(g, content.headline(), new Font(Font.SANS_SERIF, Font.BOLD, 46), INK, 110, 2);
       text(g, content.point(), new Font(Font.SANS_SERIF, Font.PLAIN, 24), MUTED, y + 12, 2);
-      // Both panels share a type size: the one the more crowded of them fits.
-      final int size = Math.min(fitSize(g, content.before()), fitSize(g, content.after()));
-      final boolean explainer = Content.EXPLAINER.equals(content.template());
-      panel(g, MARGIN, content.before(), explainer ? EXAMPLE : BEFORE, size);
-      panel(g, 2 * MARGIN + PANEL_WIDTH, content.after(), explainer ? EXPLANATION : AFTER, size);
+      if (Content.FLOW.equals(content.template())) {
+        flow(g, content.items());
+      } else if (Content.HIERARCHY.equals(content.template())) {
+        hierarchy(g, content.items());
+      } else {
+        // Both panels share a type size: the one the more crowded of them fits.
+        final int size = Math.min(fitSize(g, content.before()), fitSize(g, content.after()));
+        final boolean explainer =
+            Content.EXPLAINER.equals(content.template())
+                || Content.CODE_OUTPUT.equals(content.template());
+        panel(g, MARGIN, content.before(), explainer ? EXAMPLE : BEFORE, size);
+        panel(g, 2 * MARGIN + PANEL_WIDTH, content.after(), explainer ? EXPLANATION : AFTER, size);
+      }
       verdict(g, content.verdict());
       if (!content.preview().isBlank()) badge(g, "Preview in " + content.preview());
     } finally {
@@ -214,6 +231,192 @@ public class Poster {
 
   static int lineHeight(final FontMetrics metrics) {
     return (int) (metrics.getHeight() * 1.15);
+  }
+
+  /** Steps in a row, joined by arrows, each with its note under it. */
+  private static void flow(final Graphics2D g, final List<Content.Item> items) {
+    final int count = items.size();
+    final int zone = WIDTH - 2 * MARGIN - 2 * DIAGRAM_PAD;
+    final int box = (zone - (count - 1) * ARROW) / count;
+    card(g);
+    final int top = PANEL_TOP + DIAGRAM_PAD;
+    final int below = PANEL_TOP + PANEL_HEIGHT - DIAGRAM_PAD - (top + FLOW_BOX + 20);
+    // The boxes share a type size, and so do the notes: the one the most crowded of each fits.
+    final int labels =
+        items.stream()
+            .mapToInt(
+                i -> textSize(g, i.label(), Font.BOLD, box - 2 * LABEL_PAD, FLOW_BOX - 12, 26))
+            .min()
+            .orElse(MIN_TYPE);
+    final int notes =
+        items.stream()
+            .mapToInt(i -> textSize(g, i.note(), Font.PLAIN, box, below, 22))
+            .min()
+            .orElse(MIN_TYPE);
+    for (int i = 0; i < count; i++) {
+      final Content.Item item = items.get(i);
+      final int x = MARGIN + DIAGRAM_PAD + i * (box + ARROW);
+      g.setColor(DEPTH[i % DEPTH.length]);
+      g.fillRoundRect(x, top, box, FLOW_BOX, 20, 20);
+      label(g, item.label(), x, top, box, FLOW_BOX, Color.WHITE, labels);
+      note(g, item.note(), x, top + FLOW_BOX + 20, box, notes);
+      if (i > 0) arrow(g, x - ARROW, top + FLOW_BOX / 2, ARROW);
+    }
+  }
+
+  /** A tree of boxes, the root on top, each parent centred over its children. */
+  private static void hierarchy(final Graphics2D g, final List<Content.Item> items) {
+    final int count = items.size();
+    final int[] parent = new int[count];
+    final int[] level = new int[count];
+    final int[] stack = new int[count + 1];
+    final List<List<Integer>> children = new ArrayList<>();
+    for (int i = 0; i < count; i++) {
+      children.add(new ArrayList<>());
+      final int depth = Math.min(Math.max(items.get(i).depth(), 0), i);
+      parent[i] = depth == 0 ? -1 : stack[depth - 1];
+      level[i] = depth;
+      stack[depth] = i;
+      if (parent[i] >= 0) children.get(parent[i]).add(i);
+    }
+    final int leaves = (int) children.stream().filter(List::isEmpty).count();
+    final int zone = WIDTH - 2 * MARGIN - 2 * DIAGRAM_PAD;
+    final int slot = zone / leaves;
+    final int box = slot - 8;
+    final int step = TREE_STEP;
+    // Leaves take slots left to right; a parent sits at the middle of its first and last child.
+    final double[] centre = new double[count];
+    int next = 0;
+    for (int i = 0; i < count; i++) {
+      if (parent[i] < 0) next = place(i, children, centre, slot, next);
+    }
+    card(g);
+    final int left = MARGIN + DIAGRAM_PAD;
+    final int top = PANEL_TOP + DIAGRAM_PAD;
+    g.setColor(MUTED);
+    g.setStroke(new java.awt.BasicStroke(3f));
+    for (int i = 0; i < count; i++) {
+      if (parent[i] < 0) continue;
+      final int px = left + (int) centre[parent[i]];
+      final int cx = left + (int) centre[i];
+      final int from = top + level[parent[i]] * step + TREE_BOX;
+      final int to = top + level[i] * step;
+      final int mid = (from + to) / 2;
+      g.drawLine(px, from, px, mid);
+      g.drawLine(px, mid, cx, mid);
+      g.drawLine(cx, mid, cx, to);
+    }
+    final int labels =
+        items.stream()
+            .mapToInt(
+                i -> textSize(g, i.label(), Font.BOLD, box - 2 * LABEL_PAD, TREE_BOX - 12, 26))
+            .min()
+            .orElse(MIN_TYPE);
+    for (int i = 0; i < count; i++) {
+      final int x = left + (int) centre[i] - box / 2;
+      final int y = top + level[i] * step;
+      g.setColor(DEPTH[level[i] % DEPTH.length]);
+      g.fillRoundRect(x, y, box, TREE_BOX, 16, 16);
+      label(g, items.get(i).label(), x, y, box, TREE_BOX, Color.WHITE, labels);
+    }
+  }
+
+  /** Places a box and what is under it from the next free leaf slot; returns the one after. */
+  private static int place(
+      final int i,
+      final List<List<Integer>> children,
+      final double[] centre,
+      final int slot,
+      final int free) {
+    final List<Integer> kids = children.get(i);
+    if (kids.isEmpty()) {
+      centre[i] = (free + 0.5) * slot;
+      return free + 1;
+    }
+    int next = free;
+    for (final int kid : kids) next = place(kid, children, centre, slot, next);
+    centre[i] = (centre[kids.getFirst()] + centre[kids.getLast()]) / 2;
+    return next;
+  }
+
+  private static void card(final Graphics2D g) {
+    g.setColor(CARD);
+    g.fillRoundRect(MARGIN, PANEL_TOP, WIDTH - 2 * MARGIN, PANEL_HEIGHT, 24, 24);
+  }
+
+  private static void arrow(final Graphics2D g, final int x, final int y, final int length) {
+    g.setColor(MUTED);
+    g.setStroke(new java.awt.BasicStroke(4f));
+    g.drawLine(x + 6, y, x + length - 12, y);
+    g.fillPolygon(
+        new int[] {x + length - 4, x + length - 16, x + length - 16},
+        new int[] {y, y - 9, y + 9},
+        3);
+  }
+
+  /** The lines a box's label is broken into: its width less a margin on each side. */
+  static List<String> labelLines(final FontMetrics metrics, final String text, final int width) {
+    return wrap(text, metrics, width - 2 * LABEL_PAD);
+  }
+
+  /** A box's label, bold, centred, in the largest type that fits its box in as many lines. */
+  private static void label(
+      final Graphics2D g,
+      final String text,
+      final int x,
+      final int y,
+      final int width,
+      final int height,
+      final Color color,
+      final int size) {
+    g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, size));
+    final FontMetrics metrics = g.getFontMetrics();
+    final List<String> lines = labelLines(metrics, text, width);
+    final int block = lines.size() * metrics.getHeight();
+    int at = y + (height - block) / 2 + metrics.getAscent();
+    g.setColor(color);
+    for (final String line : lines) {
+      g.drawString(line, x + (width - metrics.stringWidth(line)) / 2, at);
+      at += metrics.getHeight();
+    }
+  }
+
+  /** A step's note under its box. */
+  private static void note(
+      final Graphics2D g,
+      final String text,
+      final int x,
+      final int y,
+      final int width,
+      final int size) {
+    g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, size));
+    final FontMetrics metrics = g.getFontMetrics();
+    g.setColor(INK);
+    int at = y + metrics.getAscent();
+    for (final String line : wrap(text, metrics, width)) {
+      g.drawString(line, x, at);
+      at += metrics.getHeight();
+    }
+  }
+
+  /** The largest type size up to {@code max} in which the wrapped text fits a width and height. */
+  static int textSize(
+      final Graphics2D g,
+      final String text,
+      final int style,
+      final int width,
+      final int height,
+      final int max) {
+    int size = max;
+    while (size > MIN_TYPE) {
+      g.setFont(new Font(Font.SANS_SERIF, style, size));
+      final FontMetrics metrics = g.getFontMetrics();
+      final List<String> lines = wrap(text, metrics, width);
+      final boolean wide = lines.stream().anyMatch(l -> metrics.stringWidth(l) > width);
+      if (!wide && lines.size() * metrics.getHeight() <= height) break;
+      size--;
+    }
+    return size;
   }
 
   private static void verdict(final Graphics2D g, final String verdict) {

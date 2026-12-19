@@ -16,11 +16,26 @@
 package com.lantz.javatips;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.FileObject;
@@ -46,6 +61,28 @@ public class CodeCheck {
   private static final String HEAD =
       "import java.util.*;\nimport java.util.function.*;\n"
           + "import java.util.stream.*;\nimport java.util.concurrent.*;\nclass Snippet {\n";
+
+  /** How long a snippet may run before it is stopped. */
+  static final int RUN_SECONDS = 5;
+
+  private static final ExecutorService READERS = Executors.newVirtualThreadPerTaskExecutor();
+
+  /** How much of what a snippet prints is kept. */
+  static final int MAX_OUTPUT = 8000;
+
+  /** What a snippet that is run may not touch: other processes, files, the network, the exit. */
+  private static final Pattern FORBIDDEN =
+      Pattern.compile(
+          "\\b(Runtime|ProcessBuilder|ProcessHandle|Files|Socket|ClassLoader|System\\.exit"
+              + "|System\\.in|System\\.setProperty|System\\.getenv)\\b|java\\.(io|nio|net|lang\\.reflect)\\.");
+
+  /**
+   * What running a snippet came to.
+   *
+   * @param output what it printed, one string, or empty when it could not run
+   * @param problem why it could not run, or empty
+   */
+  public record Run(String output, Optional<String> problem) {}
 
   private final @Nullable JavaCompiler compiler;
 
@@ -96,6 +133,107 @@ public class CodeCheck {
                     + ": "
                     + d.getMessage(null).lines().findFirst().orElse(""))
         .or(() -> Optional.of("the code does not compile"));
+  }
+
+  /**
+   * Runs lines of Java that declare a {@code main} method, in a child JVM with a small heap, no
+   * environment and {@value #RUN_SECONDS} seconds, and returns what they print. Code that is not
+   * meant to run (files, network, other processes, the exit) is refused unseen. Call it after
+   * {@link #problem} found the code compiles.
+   *
+   * @param lines the code, one line each
+   * @param preview whether the code uses a preview feature of Java 27
+   */
+  public Run run(final List<String> lines, final boolean preview) {
+    if (compiler == null) return new Run("", Optional.of("this runtime has no Java compiler"));
+    final String code = String.join("\n", lines);
+    final Matcher forbidden = FORBIDDEN.matcher(code);
+    if (forbidden.find()) {
+      return new Run(
+          "",
+          Optional.of(
+              "the code uses " + forbidden.group().strip() + ", which a tip's code must not use"));
+    }
+    final Path dir = temp();
+    try {
+      final Path source = dir.resolve("Snippet.java");
+      Files.writeString(source, HEAD + code + "\n}\n");
+      final List<String> javac = new ArrayList<>(List.of("-proc:none", "--release", RELEASE));
+      if (preview) javac.add("--enable-preview");
+      javac.addAll(List.of("-d", dir.toString(), source.toString()));
+      final ByteArrayOutputStream errors = new ByteArrayOutputStream();
+      if (compiler.run(null, null, errors, javac.toArray(String[]::new)) != 0) {
+        return new Run("", Optional.of("the code does not compile"));
+      }
+      return start(dir, preview);
+    } catch (final IOException e) {
+      throw new UncheckedIOException(e);
+    } finally {
+      delete(dir);
+    }
+  }
+
+  private static Run start(final Path dir, final boolean preview) throws IOException {
+    final List<String> command = new ArrayList<>();
+    command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
+    if (preview) command.add("--enable-preview");
+    command.addAll(List.of("-Xmx64m", "-XX:TieredStopAtLevel=1", "-cp", dir.toString(), "Snippet"));
+    final ProcessBuilder builder = new ProcessBuilder(command).directory(dir.toFile());
+    builder.redirectErrorStream(true);
+    builder.environment().clear();
+    final Process process = builder.start();
+    final Future<String> printing = READERS.submit(() -> read(process.getInputStream()));
+    final String printed;
+    try {
+      // The stream ends when the process closes its output, so what was printed is all there is.
+      printed = printing.get(RUN_SECONDS, TimeUnit.SECONDS);
+      if (!process.waitFor(RUN_SECONDS, TimeUnit.SECONDS)) throw new TimeoutException();
+    } catch (final TimeoutException | ExecutionException e) {
+      return new Run("", Optional.of("the code ran for more than " + RUN_SECONDS + " seconds"));
+    } catch (final InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return new Run("", Optional.of("the run was interrupted"));
+    } finally {
+      process.destroyForcibly();
+    }
+    if (printed.startsWith("Error: Main method not found")) {
+      return new Run(
+          "",
+          Optional.of(
+              "the lines have no main method of their own: do not wrap them in a class declaration"));
+    }
+    if (process.exitValue() != 0) {
+      return new Run(
+          "",
+          Optional.of(
+              "the code failed when run: " + printed.lines().findFirst().orElse("exit code")));
+    }
+    return new Run(printed, Optional.empty());
+  }
+
+  /** The start of a stream, and the rest drained, so a chatty snippet can't block or fill up. */
+  private static String read(final InputStream in) throws IOException {
+    try (in) {
+      final byte[] head = in.readNBytes(MAX_OUTPUT);
+      in.transferTo(OutputStream.nullOutputStream());
+      return new String(head, StandardCharsets.UTF_8);
+    }
+  }
+
+  private static Path temp() {
+    try {
+      return Files.createTempDirectory("java-tips-run");
+    } catch (final IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  private static void delete(final Path dir) {
+    try (var files = Files.walk(dir)) {
+      files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+    } catch (final IOException e) {
+      // A temporary directory that stays is not worth failing a tip for.
+    }
   }
 
   /** A file manager that throws the compiled classes away. */

@@ -21,6 +21,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lantz.cloudchat.CloudChatException;
 import com.lantz.cloudchat.CloudChatProvider;
 import com.lantz.cloudchat.CloudChatRequest;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +44,13 @@ public class TipWriter {
   private static final String COMPARING_LEAD = "Write a Java tip as a before-and-after poster.\n";
   private static final String EXPLAINER_LEAD =
       "Write a Java tip that explains a feature, as a poster: what it is, how to use it, when.\n";
+
+  private static final String CODE_OUTPUT_LEAD =
+      "Write a Java tip as a poster of a small program and exactly what it prints.\n";
+  private static final String FLOW_LEAD =
+      "Write a Java tip as a poster of a flow: steps in a row, each leading to the next.\n";
+  private static final String HIERARCHY_LEAD =
+      "Write a Java tip as a poster of a type hierarchy: a tree of boxes.\n";
 
   private static final String COMMON =
       """
@@ -85,13 +93,55 @@ public class TipWriter {
       - "verdict": one line, when to use it, at most %10$d characters.
       """;
 
+  private static final String CODE_OUTPUT_PANELS =
+      """
+      - "before": the program: {"label": "Code" (at most %6$d characters), "code": true,
+        "lines": 3 to %7$d lines that declare a class's members including
+        "static void main(String[] args)", which prints with System.out.println. Do not wrap the
+        lines in a class declaration: they are put in a class for you}.
+      """
+          + CODE_RULES
+          + """
+      The program is run for real: it must finish at once, print something deterministic (no time,
+      random numbers, hash codes or object identities), and use no files, network, threads that
+      outlive main, System.exit, System.in or reflection.
+      - "after": what it prints: {"label": "Output" (at most %6$d characters), "code": true,
+        "lines": 1 to %7$d lines, exactly what the program prints, line for line, nothing added}.
+      - "verdict": one line, what to take from it, at most %10$d characters.
+      """;
+
+  private static final String FLOW_PANELS =
+      """
+      - "items": 3 to %16$d steps in order, each {"label": at most %17$d characters, a name of a
+        step, "note": at most %18$d characters, what happens there, "depth": 0}. No code.
+      - "verdict": one line, the rule to remember, at most %10$d characters.
+      """;
+
+  private static final String HIERARCHY_PANELS =
+      """
+      - "items": 3 to %19$d boxes in tree order (a parent before its children, as in a printed
+        outline), each {"label": the real type name, never abbreviated, at most %17$d characters, "note": "",
+        "depth": 0 for the one root, 1 for its children, 2 for theirs, at most 3}. The tree has at
+        most %20$d leaves; a child's depth is at most one more than the box before it.
+      - "verdict": one line, the rule to remember, at most %10$d characters.
+      """;
+
+  private static final String PANEL_SCHEMA =
+      "{\"headline\": \"...\", \"point\": \"...\", \"before\": {\"label\": \"...\", \"code\": true,"
+          + " \"lines\": [\"...\"]}, \"after\": {...}, \"verdict\": \"...\", \"post\": \"...\","
+          + " \"preview\": \"\"}";
+
+  private static final String ITEMS_SCHEMA =
+      "{\"headline\": \"...\", \"point\": \"...\", \"items\": [{\"label\": \"...\","
+          + " \"note\": \"...\", \"depth\": 0}], \"verdict\": \"...\", \"post\": \"...\","
+          + " \"preview\": \"\"}";
+
   private static final String REST =
       """
       - "post": the LinkedIn post, at most %11$d characters, plain text, no hashtag spam.
       - "preview": "" unless the tip uses a preview feature, then its Java version ("Java 25").
       %14$s%12$s%13$s
-      JSON: {"headline": "...", "point": "...", "before": {"label": "...", "code": true,
-      "lines": ["..."]}, "after": {...}, "verdict": "...", "post": "...", "preview": ""}
+      JSON: %21$s
       """;
 
   /** What the model is asked for: less than the poster takes, so a little too much still fits. */
@@ -102,6 +152,15 @@ public class TipWriter {
   static final int ASK_CODE_LINE = 70;
   static final int ASK_TEXT_LINE = 90;
   static final int ASK_VERDICT = 70;
+
+  /** Boxes in a flow, and in a hierarchy, and the leaves a hierarchy may have. */
+  static final int ASK_STEPS = 5;
+
+  static final int ASK_BOXES = 10;
+  static final int ASK_LEAVES = 8;
+  static final int MAX_DEPTH = 3;
+  static final int MAX_BOX_LABEL = 24;
+  static final int MAX_BOX_NOTE = 80;
 
   /** The area of the tips about Spring, whose code can't be compiled here (no Spring jars). */
   static final String SPRING = "spring";
@@ -114,6 +173,10 @@ public class TipWriter {
   static final int MAX_TEXT_LINE = 160;
   static final int MAX_VERDICT = 90;
   static final int MAX_POST = 1300;
+
+  /** What the model is asked for in a post, so one a little over still fits. */
+  static final int ASK_POST = 1000;
+
   static final int MAX_PREVIEW = 12;
 
   private static final Logger LOG = LoggerFactory.getLogger(TipWriter.class);
@@ -213,18 +276,14 @@ public class TipWriter {
                     .withMaxTokens(4000)
                     .withTemperature(0.4))
             .text();
-    final Content content = parse(reply).withTemplate(topic.template());
+    final Content content = parse(reply, topic.template()).withTemplate(topic.template());
     final String shape = shape(content);
     if (!shape.isEmpty()) throw new Refused(shape);
-    for (final Content.Panel panel : List.of(content.before(), content.after())) {
-      if (panel.code() && !SPRING.equals(topic.area())) {
-        code.problem(panel.lines(), !content.preview().isBlank())
-            .ifPresent(
-                p -> {
-                  throw new Refused("the code of \"" + panel.label() + "\" does not compile: " + p);
-                });
-      }
-    }
+    final boolean output = Content.CODE_OUTPUT.equals(topic.template());
+    // What a program prints is not Java: it is compared with a run instead.
+    compile(topic, content, content.before());
+    if (!output) compile(topic, content, content.after());
+    if (output) checkOutput(content);
     final String verdict =
         chat.send(
                 CloudChatRequest.of(
@@ -238,14 +297,55 @@ public class TipWriter {
     return content;
   }
 
+  private void compile(final Topic topic, final Content content, final Content.Panel panel) {
+    if (!panel.code() || SPRING.equals(topic.area())) return;
+    code.problem(panel.lines(), !content.preview().isBlank())
+        .ifPresent(
+            p -> {
+              throw new Refused("the code of \"" + panel.label() + "\" does not compile: " + p);
+            });
+  }
+
+  /** Runs the program of a code-and-output poster and refuses it when it prints something else. */
+  private void checkOutput(final Content content) {
+    if (!code.available()) return;
+    final CodeCheck.Run run = code.run(content.before().lines(), !content.preview().isBlank());
+    run.problem()
+        .ifPresent(
+            p -> {
+              throw new Refused("the program could not be run: " + p);
+            });
+    final List<String> printed = lines(run.output());
+    final List<String> claimed = lines(String.join("\n", content.after().lines()));
+    if (!printed.equals(claimed)) {
+      throw new Refused(
+          "the program prints "
+              + String.join(" / ", printed)
+              + " when run, but the output panel says "
+              + String.join(" / ", claimed));
+    }
+  }
+
+  /** Output lines compared without trailing spaces or trailing empty lines. */
+  private static List<String> lines(final String text) {
+    final List<String> lines = new ArrayList<>(text.lines().map(String::stripTrailing).toList());
+    while (!lines.isEmpty() && lines.getLast().isEmpty()) lines.removeLast();
+    return lines;
+  }
+
   /** The poster's content in a model's reply, which may come with words or a code fence around. */
   static Content parse(final String reply) {
+    return parse(reply, Content.BEFORE_AFTER);
+  }
+
+  /** The content of a poster of a template in a model's reply. */
+  static Content parse(final String reply, final String template) {
     final int from = reply.indexOf('{');
     final int to = reply.lastIndexOf('}');
     if (from < 0 || to < from) throw new Refused("the answer was not a JSON object");
     try {
       final JsonNode node = MAPPER.readTree(reply.substring(from, to + 1));
-      final String missing = missing(node);
+      final String missing = missing(node, template);
       if (!missing.isEmpty()) throw new Refused("the answer has no " + missing);
       return MAPPER.treeToValue(node, Content.class);
     } catch (final JsonProcessingException | IllegalArgumentException e) {
@@ -254,9 +354,12 @@ public class TipWriter {
   }
 
   /** The first thing the poster needs that the reply lacks, or an empty string. */
-  private static String missing(final JsonNode node) {
+  private static String missing(final JsonNode node, final String template) {
     for (final String field : List.of("headline", "point", "verdict", "post")) {
       if (!node.hasNonNull(field)) return field;
+    }
+    if (Content.FLOW.equals(template) || Content.HIERARCHY.equals(template)) {
+      return node.path("items").isArray() ? "" : "items";
     }
     for (final String side : List.of("before", "after")) {
       final JsonNode panel = node.path(side);
@@ -273,13 +376,48 @@ public class TipWriter {
       tooLong("verdict", c.verdict(), MAX_VERDICT),
       tooLong("post", c.post(), MAX_POST),
       tooLong("preview", c.preview(), MAX_PREVIEW),
-      panel(c.before()),
-      panel(c.after()),
+      c.diagram() ? items(c) : panel(c.before()),
+      c.diagram() ? "" : panel(c.after()),
     };
     for (final String why : bad) {
       if (!why.isEmpty()) return why;
     }
     return "";
+  }
+
+  /** What is wrong with the boxes of a flow or a hierarchy, or an empty string. */
+  static String items(final Content c) {
+    final List<Content.Item> items = c.items();
+    final boolean flow = Content.FLOW.equals(c.template());
+    final int max = flow ? ASK_STEPS : ASK_BOXES;
+    if (items.size() < 3 || items.size() > max) {
+      return "there are " + items.size() + " boxes, and the poster needs 3 to " + max;
+    }
+    for (final Content.Item item : items) {
+      if (item.label().isBlank()) return "a box has no label";
+      if (item.label().length() > MAX_BOX_LABEL) {
+        return "the label \"" + item.label() + "\" is over " + MAX_BOX_LABEL + " characters";
+      }
+      if (item.note().length() > MAX_BOX_NOTE) {
+        return "the note of \"" + item.label() + "\" is over " + MAX_BOX_NOTE + " characters";
+      }
+    }
+    return flow ? "" : tree(items);
+  }
+
+  /** What is wrong with a tree given in outline order, or an empty string. */
+  private static String tree(final List<Content.Item> items) {
+    int leaves = 0;
+    for (int i = 0; i < items.size(); i++) {
+      final int depth = items.get(i).depth();
+      final int before = i == 0 ? -1 : items.get(i - 1).depth();
+      if (depth < 0 || depth > MAX_DEPTH) return "a depth is not 0 to " + MAX_DEPTH;
+      if (i == 0 && depth != 0) return "the first box is not the root, at depth 0";
+      if (i > 0 && depth == 0) return "there is more than one root";
+      if (depth > before + 1) return "the box \"" + items.get(i).label() + "\" skips a level";
+      if (i == items.size() - 1 || items.get(i + 1).depth() <= depth) leaves++;
+    }
+    return leaves > ASK_LEAVES ? "the tree has " + leaves + " leaves, at most " + ASK_LEAVES : "";
   }
 
   private static String panel(final Content.Panel p) {
@@ -314,10 +452,26 @@ public class TipWriter {
             : "The user vetoed earlier posters of this tip, saying: "
                 + String.join("; ", posterVetoes)
                 + ". Make this one different.\n";
-    final boolean explainer = Content.EXPLAINER.equals(topic.template());
-    return (explainer ? EXPLAINER_LEAD : COMPARING_LEAD)
-        .concat(COMMON)
-        .concat(explainer ? EXPLAINER_PANELS : COMPARING_PANELS)
+    final String template = topic.template();
+    final String lead =
+        switch (template) {
+          case Content.EXPLAINER -> EXPLAINER_LEAD;
+          case Content.CODE_OUTPUT -> CODE_OUTPUT_LEAD;
+          case Content.FLOW -> FLOW_LEAD;
+          case Content.HIERARCHY -> HIERARCHY_LEAD;
+          default -> COMPARING_LEAD;
+        };
+    final String panels =
+        switch (template) {
+          case Content.EXPLAINER -> EXPLAINER_PANELS;
+          case Content.CODE_OUTPUT -> CODE_OUTPUT_PANELS;
+          case Content.FLOW -> FLOW_PANELS;
+          case Content.HIERARCHY -> HIERARCHY_PANELS;
+          default -> COMPARING_PANELS;
+        };
+    final boolean diagram = Content.FLOW.equals(template) || Content.HIERARCHY.equals(template);
+    return lead.concat(COMMON)
+        .concat(panels)
         .concat(REST)
         .formatted(
             topic.title(),
@@ -330,14 +484,20 @@ public class TipWriter {
             ASK_CODE_LINE,
             ASK_TEXT_LINE,
             ASK_VERDICT,
-            MAX_POST,
+            ASK_POST,
             again,
             vetoed,
             SPRING.equals(topic.area())
                 ? "Spring's jars are not on the compile path: write its annotations as in an editor"
                     + " and keep the rest plain Java.\n"
                 : "",
-            ASK_NOTES);
+            ASK_NOTES,
+            ASK_STEPS,
+            MAX_BOX_LABEL,
+            MAX_BOX_NOTE,
+            ASK_BOXES,
+            ASK_LEAVES,
+            diagram ? ITEMS_SCHEMA : PANEL_SCHEMA);
   }
 
   private static String checkPrompt(final Topic topic, final Content c) {

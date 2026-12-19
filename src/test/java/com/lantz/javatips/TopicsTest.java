@@ -33,7 +33,8 @@ class TopicsTest {
         .allSatisfy(
             t -> {
               assertThat(t.level()).isBetween(1, 3);
-              assertThat(t.template()).isIn("before-after", "explainer");
+              assertThat(t.template())
+                  .isIn("before-after", "explainer", "code-output", "flow", "hierarchy");
               assertThat(t.title()).isNotBlank();
               assertThat(t.point()).endsWith(".");
             });
@@ -42,9 +43,9 @@ class TopicsTest {
   }
 
   @Test
-  void thePoolHasBothKindsOfTip() {
+  void thePoolHasEveryKindOfTip() {
     assertThat(new Topics().all().stream().map(Topic::template).distinct())
-        .containsExactlyInAnyOrder("before-after", "explainer");
+        .containsExactlyInAnyOrder("before-after", "explainer", "code-output", "flow", "hierarchy");
   }
 
   @Test

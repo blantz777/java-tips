@@ -129,6 +129,91 @@ class PosterGoldenTest {
     matches("overlong-verdict", poster.png(c));
   }
 
+  private static Content diagram(final String template, final Content.Item... items) {
+    return new Content(
+        "A headline for a diagram that is a little long",
+        "A point that says what the diagram shows, in a sentence or so.",
+        null,
+        null,
+        "Remember the shape, not the details.",
+        "post",
+        "",
+        template,
+        List.of(items));
+  }
+
+  @Test
+  void aCodeAndOutputPoster() throws IOException {
+    final Content c =
+        content(
+                new Content.Panel(
+                    "Code",
+                    true,
+                    List.of(
+                        "static void main(String[] args) {",
+                        "  Integer a = 127, b = 127;",
+                        "  System.out.println(a == b);",
+                        "}")),
+                new Content.Panel("Output", true, List.of("true")),
+                "Compare boxed values with equals.")
+            .withTemplate(Content.CODE_OUTPUT);
+    matches("code-output", poster.png(c));
+  }
+
+  @Test
+  void aFlowPosterOfFiveSteps() throws IOException {
+    final Content c =
+        diagram(
+            Content.FLOW,
+            new Content.Item("Source", "A collection, array or generator starts the stream.", 0),
+            new Content.Item("filter", "Keeps the elements that pass.", 0),
+            new Content.Item("Intermediate", "Turns each element into another.", 0),
+            new Content.Item(
+                "Stateful sorted step", "Needs every element before it passes any on.", 0),
+            new Content.Item("collect", "The terminal operation: only now does anything run.", 0));
+    matches("flow", poster.png(c));
+  }
+
+  @Test
+  void aFlowPosterOfThreeStepsWithOneNoteLeftOut() throws IOException {
+    final Content c =
+        diagram(
+            Content.FLOW,
+            new Content.Item("Open", "The resource is created.", 0),
+            new Content.Item("Use", "", 0),
+            new Content.Item("Close", "Closed in reverse order.", 0));
+    matches("flow-three", poster.png(c));
+  }
+
+  @Test
+  void aHierarchyPosterWithEightLeavesAndFourLevels() throws IOException {
+    final Content c =
+        diagram(
+            Content.HIERARCHY,
+            new Content.Item("Throwable", "", 0),
+            new Content.Item("Error", "", 1),
+            new Content.Item("OutOfMemoryError", "", 2),
+            new Content.Item("StackOverflowError", "", 2),
+            new Content.Item("Exception", "", 1),
+            new Content.Item("IOException", "", 2),
+            new Content.Item("RuntimeException", "", 2),
+            new Content.Item("IllegalArgumentException", "", 3),
+            new Content.Item("NumberFormatException", "", 3),
+            new Content.Item("NullPointerException", "", 3));
+    matches("hierarchy", poster.png(c));
+  }
+
+  @Test
+  void aHierarchyOfAJustAChain() throws IOException {
+    final Content c =
+        diagram(
+            Content.HIERARCHY,
+            new Content.Item("Iterable", "", 0),
+            new Content.Item("Collection", "", 1),
+            new Content.Item("List", "", 2));
+    matches("hierarchy-chain", poster.png(c));
+  }
+
   private static void matches(final String name, final byte[] png) throws IOException {
     final Path file = GOLDEN.resolve(name + ".png");
     if ("update".equals(System.getenv("JAVA_TIPS_GOLDEN"))) {

@@ -486,5 +486,173 @@
     "area": "spring",
     "level": 2,
     "template": "explainer"
+  },
+  {
+    "id": "out-record-tostring",
+    "title": "What a record prints for free",
+    "point": "toString, equals and hashCode of a record, with no code written.",
+    "area": "java21",
+    "level": 1,
+    "template": "code-output"
+  },
+  {
+    "id": "out-stream-lazy",
+    "title": "Streams are lazy",
+    "point": "The order in which a pipeline prints its peek and filter steps.",
+    "area": "core",
+    "level": 2,
+    "template": "code-output"
+  },
+  {
+    "id": "out-hashmap-order",
+    "title": "HashMap, LinkedHashMap and TreeMap order",
+    "point": "The iteration order of the same keys in each of the three maps.",
+    "area": "core",
+    "level": 1,
+    "template": "code-output"
+  },
+  {
+    "id": "flow-stream-pipeline",
+    "title": "How a stream pipeline runs",
+    "point": "Source, intermediate operations, terminal operation: nothing happens until the last.",
+    "area": "core",
+    "level": 1,
+    "template": "flow"
+  },
+  {
+    "id": "flow-try-with-resources",
+    "title": "Try-with-resources in order",
+    "point": "Open, run the body, close in reverse, then the catch.",
+    "area": "core",
+    "level": 1,
+    "template": "flow"
+  },
+  {
+    "id": "flow-class-loading",
+    "title": "From source to running code",
+    "point": "javac, bytecode, class loading, the JIT: what happens to a .java file.",
+    "area": "core",
+    "level": 2,
+    "template": "flow"
+  },
+  {
+    "id": "flow-completablefuture",
+    "title": "A CompletableFuture chain",
+    "point": "supplyAsync, thenApply, thenCompose and exceptionally, step by step.",
+    "area": "core",
+    "level": 2,
+    "template": "flow"
+  },
+  {
+    "id": "flow-gc-generations",
+    "title": "An object through the garbage collector",
+    "point": "Allocated young, survives, is promoted, is collected.",
+    "area": "core",
+    "level": 3,
+    "template": "flow"
+  },
+  {
+    "id": "flow-spring-request",
+    "title": "A request through Spring MVC",
+    "point": "Filter, DispatcherServlet, controller, message converter, response.",
+    "area": "spring",
+    "level": 2,
+    "template": "flow"
+  },
+  {
+    "id": "flow-virtual-thread",
+    "title": "A virtual thread blocking on I/O",
+    "point": "Mounted on a carrier, blocks, unmounts, resumes.",
+    "area": "java21",
+    "level": 3,
+    "template": "flow"
+  },
+  {
+    "id": "tree-exceptions",
+    "title": "The exception hierarchy",
+    "point": "Throwable, Error, Exception and RuntimeException: which are checked.",
+    "area": "core",
+    "level": 1,
+    "template": "hierarchy"
+  },
+  {
+    "id": "tree-number-classes",
+    "title": "The Number classes",
+    "point": "Number and its subclasses, and which are not Number.",
+    "area": "core",
+    "level": 1,
+    "template": "hierarchy"
+  },
+  {
+    "id": "tree-map-types",
+    "title": "The Map family",
+    "point": "Map, SortedMap, NavigableMap and the classes that implement them.",
+    "area": "core",
+    "level": 2,
+    "template": "hierarchy"
+  },
+  {
+    "id": "tree-executors",
+    "title": "Executor, ExecutorService and friends",
+    "point": "What each level of the executor interfaces adds.",
+    "area": "core",
+    "level": 2,
+    "template": "hierarchy"
+  },
+  {
+    "id": "out-integer-overflow",
+    "title": "int overflow is silent",
+    "point": "What a + b does past Integer.MAX_VALUE, and what Math.addExact does instead.",
+    "area": "core",
+    "level": 1,
+    "template": "code-output"
+  },
+  {
+    "id": "out-char-arithmetic",
+    "title": "char arithmetic promotes to int",
+    "point": "Why adding to a char prints a number unless you cast it back.",
+    "area": "core",
+    "level": 2,
+    "template": "code-output"
+  },
+  {
+    "id": "out-finally-return",
+    "title": "finally runs, even after return",
+    "point": "The order of try, return and finally, and which value comes back.",
+    "area": "core",
+    "level": 2,
+    "template": "code-output"
+  },
+  {
+    "id": "out-list-remove",
+    "title": "remove(int) versus remove(Object)",
+    "point": "Which element a List<Integer> removes, and why.",
+    "area": "core",
+    "level": 2,
+    "template": "code-output"
+  },
+  {
+    "id": "out-static-init-order",
+    "title": "Static and instance initialisation order",
+    "point": "The order static blocks, instance blocks and constructors print in.",
+    "area": "core",
+    "level": 3,
+    "template": "code-output"
+  },
+  {
+    "id": "tree-queue-deque",
+    "title": "Queue, Deque and PriorityQueue",
+    "point": "Where each sits in the collections hierarchy and what it adds.",
+    "area": "core",
+    "level": 2,
+    "template": "hierarchy"
+  },
+  {
+    "id": "tree-charsequence",
+    "title": "CharSequence and its classes",
+    "point": "String, StringBuilder and StringBuffer under CharSequence.",
+    "area": "core",
+    "level": 1,
+    "template": "hierarchy"
   }
 ]

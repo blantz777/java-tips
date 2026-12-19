@@ -278,4 +278,57 @@ class PosterTest {
     assertThat(Poster.wrapCode("aaaaaaaa bbbb", metrics, eight))
         .containsExactly("aaaaaaaa", "    bbbb");
   }
+
+  @Test
+  void aLabelIsBrokenWithAMarginOfEightOnEachSide() {
+    final FontMetrics metrics = metrics();
+    final int width = metrics.stringWidth("aaa bbb");
+    assertThat(Poster.labelLines(metrics, "aaa bbb", width + 16)).containsExactly("aaa bbb");
+    assertThat(Poster.labelLines(metrics, "aaa bbb", width + 15)).containsExactly("aaa", "bbb");
+  }
+
+  private static boolean fitsSize(
+      final Graphics2D g,
+      final String text,
+      final int style,
+      final int size,
+      final int width,
+      final int height) {
+    g.setFont(new Font(Font.SANS_SERIF, style, size));
+    final FontMetrics m = g.getFontMetrics();
+    final List<String> lines = Poster.wrap(text, m, width);
+    return lines.stream().noneMatch(l -> m.stringWidth(l) > width)
+        && lines.size() * m.getHeight() <= height;
+  }
+
+  @Test
+  void textTakesTheLargestSizeThatFitsItsBoxAndNoSmaller() {
+    final Graphics2D g = graphics();
+    final String text = "A sentence that is long enough to wrap over several lines in a small box";
+    final int size = Poster.textSize(g, text, Font.BOLD, 200, 120, 26);
+    assertThat(size).isBetween(Poster.MIN_TYPE + 1, 25);
+    assertThat(fitsSize(g, text, Font.BOLD, size, 200, 120)).isTrue();
+    assertThat(fitsSize(g, text, Font.BOLD, size + 1, 200, 120)).isFalse();
+  }
+
+  @Test
+  void textThatFitsKeepsTheMaximumAndTextThatNeverFitsTheMinimum() {
+    final Graphics2D g = graphics();
+    assertThat(Poster.textSize(g, "Short", Font.PLAIN, 400, 200, 22)).isEqualTo(22);
+    assertThat(Poster.textSize(g, "word ".repeat(200), Font.PLAIN, 100, 50, 22))
+        .isEqualTo(Poster.MIN_TYPE);
+  }
+
+  @Test
+  void aWordExactlyAsWideAsTheBoxStillFitsAndTheHeightIsInclusive() {
+    final Graphics2D g = graphics();
+    g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 20));
+    final FontMetrics m = g.getFontMetrics();
+    final int wide = m.stringWidth("Throwable");
+    assertThat(Poster.textSize(g, "Throwable", Font.BOLD, wide, m.getHeight(), 20)).isEqualTo(20);
+    assertThat(Poster.textSize(g, "Throwable", Font.BOLD, wide - 1, m.getHeight(), 20))
+        .isLessThan(20);
+    assertThat(Poster.textSize(g, "Throwable", Font.BOLD, wide, m.getHeight() - 1, 20))
+        .isLessThan(20);
+  }
 }

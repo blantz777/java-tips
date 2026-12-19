@@ -22,17 +22,25 @@ comes back. The page is for the home network only: a request that came through t
 
 All of it is `tips.json` in `java-tips.data-dir`; a poster is drawn on request from its content.
 
-## First slice, and what is not built
+## Templates, and what is not built
 
-Built: the round, the pool (39 topics), one template (before and after), Java2D lettering (every word
-set by the app, no browser needed), the compile check, the second-model check, the page.
+A topic names its template in `topics.json` (82 topics):
 
-Not built: more templates (flow, hierarchy, code with output), models adding candidate topics to the
-pool, running code that claims an output (needs cluster-build#51), Spring snippets compiled against a
-small project (a Spring tip is plain sentences for now), posting through LinkedIn's API,
-the morning briefing, `run.sh`/launchd/container deploy, an entry in cluster-build and CI.
+- `before-after`: a mistake and its fix, in two panels.
+- `explainer`: an example and how it works.
+- `code-output`: a small program and what it prints. The program is compiled and run for real in a
+  child JVM (small heap, no environment, 5 seconds, output kept to 8,000 characters; code that touches
+  files, the network, other processes or the exit is refused unseen), and the tip is refused when
+  the output panel differs from what it printed; the next try is told what it did print.
+- `flow`: 3 to 5 steps in a row, joined by arrows, each with a note under it.
+- `hierarchy`: a tree of up to 10 boxes (at most 8 leaves, 4 levels), given in outline order.
 
-The compile check needs a JDK, not a JRE; without a compiler a tip says so in its note.
+Not built: models adding candidate topics to the pool, Spring snippets compiled against a small
+project (a Spring tip is plain sentences for now), posting through LinkedIn's API, the morning
+briefing.
+
+The compile check needs a JDK, not a JRE; without a compiler a tip says so in its note, and a
+code-and-output tip's output is not checked.
 
 ## Build
 

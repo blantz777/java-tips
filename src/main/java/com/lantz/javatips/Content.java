@@ -27,6 +27,8 @@ import java.util.List;
  * @param verdict the one-line verdict at the bottom
  * @param post the text of the LinkedIn post that goes with the picture
  * @param preview blank, or the Java version whose preview feature the tip uses ("Java 25")
+ * @param template the kind of poster: before-after, explainer, code-output, flow or hierarchy
+ * @param items the boxes of a flow or a hierarchy poster; empty for the others
  */
 public record Content(
     String headline,
@@ -36,7 +38,8 @@ public record Content(
     String verdict,
     String post,
     String preview,
-    String template) {
+    String template,
+    List<Item> items) {
 
   /** The template of a tip that compares: a mistake and its fix. */
   public static final String BEFORE_AFTER = "before-after";
@@ -44,10 +47,38 @@ public record Content(
   /** The template of a tip that explains a feature: an example and how it works. */
   public static final String EXPLAINER = "explainer";
 
-  /** A poster without a preview marker has a blank one; one without a template compares. */
+  /** The template of a tip that shows code and what it prints, side by side. */
+  public static final String CODE_OUTPUT = "code-output";
+
+  /** The template of a tip that shows steps in a row, joined by arrows. */
+  public static final String FLOW = "flow";
+
+  /** The template of a tip that shows a tree of types. */
+  public static final String HIERARCHY = "hierarchy";
+
+  /**
+   * A poster without a preview marker has a blank one; one without a template compares; one of a
+   * diagram has no panels and one of panels has no items.
+   */
   public Content {
     preview = preview == null ? "" : preview;
     template = template == null || template.isBlank() ? BEFORE_AFTER : template;
+    before = before == null ? new Panel("", false, List.of()) : before;
+    after = after == null ? new Panel("", false, List.of()) : after;
+    items = items == null ? List.of() : List.copyOf(items);
+  }
+
+  /** A poster of panels. */
+  public Content(
+      final String headline,
+      final String point,
+      final Panel before,
+      final Panel after,
+      final String verdict,
+      final String post,
+      final String preview,
+      final String template) {
+    this(headline, point, before, after, verdict, post, preview, template, List.of());
   }
 
   /** A comparing poster. */
@@ -64,7 +95,27 @@ public record Content(
 
   /** The same poster, made from a topic of another template. */
   public Content withTemplate(final String other) {
-    return new Content(headline, point, before, after, verdict, post, preview, other);
+    return new Content(headline, point, before, after, verdict, post, preview, other, items);
+  }
+
+  /** Whether the poster is a diagram of boxes (a flow or a hierarchy) and not two panels. */
+  public boolean diagram() {
+    return FLOW.equals(template) || HIERARCHY.equals(template);
+  }
+
+  /**
+   * One box of a diagram.
+   *
+   * @param label what the box says
+   * @param note a line under it (a flow's steps); blank in a hierarchy
+   * @param depth in a hierarchy, 0 for the root and one more for each level down; unused in a flow
+   */
+  public record Item(String label, String note, int depth) {
+
+    public Item {
+      label = label == null ? "" : label;
+      note = note == null ? "" : note;
+    }
   }
 
   /**
