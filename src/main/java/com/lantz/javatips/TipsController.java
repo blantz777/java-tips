@@ -154,7 +154,7 @@ public class TipsController {
   }
 
   private static void home(final HttpServletRequest request) {
-    if (!HomeNetwork.direct(request)) {
+    if (HomeNetwork.proxied(request)) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the home network only");
     }
   }

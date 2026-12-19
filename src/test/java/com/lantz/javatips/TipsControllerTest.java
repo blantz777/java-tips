@@ -193,7 +193,8 @@ class TipsControllerTest {
   }
 
   @Test
-  void aRequestThatDidNotComeStraightFromTheHomeNetworkIsRefused() throws Exception {
+  void aRequestThatCameThroughTheReverseProxyIsRefusedButAnotherMachineAtHomeIsNot()
+      throws Exception {
     mvc.perform(get("/api/today").header("X-Forwarded-For", "203.0.113.5"))
         .andExpect(status().isForbidden());
     mvc.perform(get("/api/tips").header("X-Forwarded-For", "203.0.113.5"))
@@ -206,9 +207,9 @@ class TipsControllerTest {
             get("/api/today")
                 .with(
                     r -> {
-                      r.setRemoteAddr("198.51.100.7");
+                      r.setRemoteAddr("10.0.0.99");
                       return r;
                     }))
-        .andExpect(status().isForbidden());
+        .andExpect(status().is2xxSuccessful());
   }
 }

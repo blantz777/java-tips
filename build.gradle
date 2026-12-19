@@ -36,6 +36,12 @@ dependencies {
 appConventions {
     coverageExcludes = ['**/JavaTipsApplication.class']
     containerJvmFlags = ['-Xmx256m', '-XX:+ExitOnOutOfMemoryError']
+    // The compile check of a tip's code needs javac (the jdk.compiler module), which the default
+    // runtime image lacks: Eclipse Temurin's Java 27 JDK on Ubuntu 26.04 (`27-jdk-resolute` as of
+    // 2026-12-18), by the digest of its index. It brings fontconfig and DejaVu, which the poster's
+    // logical fonts use. Built for the container hosts' architecture only.
+    containerBaseImage = 'eclipse-temurin:27-jdk-resolute@sha256:3240edc68020ae7017f807988f1cae752b5d083879a351c1f28dc6b270a084a2'
+    containerPlatforms = ['amd64']
 }
 
 bootJar { enabled = true }

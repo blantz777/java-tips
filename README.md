@@ -3,7 +3,7 @@
 One Java tip a day (cluster-build#67): the app suggests a tip, the user accepts or vetoes it, an
 accepted tip is written, checked and drawn as a poster, and the user posts it on LinkedIn by hand.
 A veto brings another suggestion at once; vetoes and their reasons are kept, and a vetoed topic never
-comes back. The page is for the home network only (`HomeNetwork.direct`).
+comes back. The page is for the home network only: a request that came through the reverse proxy (`X-Forwarded-For`) is refused, and Apache passes nothing on to it.
 
 ## The round
 
