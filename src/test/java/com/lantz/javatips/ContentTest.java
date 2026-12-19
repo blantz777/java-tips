@@ -1,0 +1,52 @@
+/*
+ * Copyright (C) 2026 Brian Lantz
+ *
+ * This program is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free Software
+ * Foundation, either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+ * PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+package com.lantz.javatips;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+
+class ContentTest {
+
+  @Test
+  void aContentWithoutATemplateComparesAndOneWithoutAPreviewHasABlankOne() {
+    final Content c = Samples.content();
+    assertThat(c.template()).isEqualTo(Content.BEFORE_AFTER);
+    final Content blank =
+        new Content(
+            c.headline(), c.point(), c.before(), c.after(), c.verdict(), c.post(), null, " ");
+    assertThat(blank.template()).isEqualTo(Content.BEFORE_AFTER);
+    assertThat(blank.preview()).isEmpty();
+  }
+
+  @Test
+  void aTemplateIsKeptAndCanBeChanged() {
+    final Content explainer = Samples.content().withTemplate(Content.EXPLAINER);
+    assertThat(explainer.template()).isEqualTo(Content.EXPLAINER);
+    assertThat(explainer.withTemplate(Content.BEFORE_AFTER).template())
+        .isEqualTo(Content.BEFORE_AFTER);
+  }
+
+  @Test
+  void aTipStoredBeforeTemplatesExistedStillReads() throws Exception {
+    final ObjectMapper mapper = new ObjectMapper();
+    final String old =
+        mapper.writeValueAsString(Samples.content()).replace(",\"template\":\"before-after\"", "");
+    assertThat(old).doesNotContain("template");
+    assertThat(mapper.readValue(old, Content.class).template()).isEqualTo(Content.BEFORE_AFTER);
+  }
+}

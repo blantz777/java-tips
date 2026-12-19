@@ -25,7 +25,30 @@ async function send(tip, path, body) {
   await load();
 }
 
-function show(tip) {
+function fileName(tip, ext) {
+  return 'java-tip-' + tip.day + '-' + tip.topicId + '.' + ext;
+}
+
+function link(label, href, name) {
+  const a = document.createElement('a');
+  a.textContent = label;
+  a.href = href;
+  if (name) { a.download = name; }
+  return a;
+}
+
+function downloads(tip) {
+  $('downloads').replaceChildren(
+    link('Download image', 'api/tips/' + tip.id + '/poster.png', fileName(tip, 'png')),
+    link('Download text', 'api/tips/' + tip.id + '/post.txt', fileName(tip, 'txt')));
+}
+
+async function view(id) {
+  const r = await api('tips/' + id);
+  if (r.ok) { show(await r.json(), true); window.scrollTo(0, 0); }
+}
+
+function show(tip, viewing) {
   $('tip').hidden = false;
   $('title').textContent = tip.title;
   $('point').textContent = tip.point;
@@ -34,9 +57,17 @@ function show(tip) {
   const drawn = tip.status === 'DRAWN' || tip.status === 'POSTED';
   $('poster').hidden = !drawn;
   $('post').hidden = !drawn;
+  $('downloads').hidden = !drawn;
   if (drawn) {
+    downloads(tip);
     $('poster').src = 'api/tips/' + tip.id + '/poster.png?' + tip.posterVetoes.length;
     api('tips/' + tip.id + '/post.txt').then((r) => r.text()).then((t) => { $('post').textContent = t; });
+  }
+  if (viewing) {
+    $('reasonRow').hidden = true;
+    $('status').textContent = 'An earlier tip (' + tip.day + '): ' + tip.status.toLowerCase() + '.';
+    button('Back to today', 'go', load);
+    return;
   }
   const asking = tip.status === 'SUGGESTED' || tip.status === 'DRAWN';
   $('reasonRow').hidden = !asking;
@@ -70,7 +101,15 @@ async function load() {
   const list = await (await api('tips')).json();
   $('earlier').replaceChildren(...list.map((t) => {
     const li = document.createElement('li');
-    li.textContent = t.day + ' · ' + t.title + ' · ' + t.status.toLowerCase();
+    const open = document.createElement('a');
+    open.textContent = t.title;
+    open.href = '#' + t.id;
+    open.addEventListener('click', (e) => { e.preventDefault(); view(t.id); });
+    li.append(t.day + ' · ', open, ' · ' + t.status.toLowerCase());
+    if (t.status === 'DRAWN' || t.status === 'POSTED') {
+      li.append(' · ', link('image', 'api/tips/' + t.id + '/poster.png', fileName(t, 'png')),
+        ' · ', link('text', 'api/tips/' + t.id + '/post.txt', fileName(t, 'txt')));
+    }
     return li;
   }));
 }

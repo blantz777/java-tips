@@ -35,11 +35,36 @@ public record Content(
     Panel after,
     String verdict,
     String post,
-    String preview) {
+    String preview,
+    String template) {
 
-  /** A poster without a preview marker has a blank one. */
+  /** The template of a tip that compares: a mistake and its fix. */
+  public static final String BEFORE_AFTER = "before-after";
+
+  /** The template of a tip that explains a feature: an example and how it works. */
+  public static final String EXPLAINER = "explainer";
+
+  /** A poster without a preview marker has a blank one; one without a template compares. */
   public Content {
     preview = preview == null ? "" : preview;
+    template = template == null || template.isBlank() ? BEFORE_AFTER : template;
+  }
+
+  /** A comparing poster. */
+  public Content(
+      final String headline,
+      final String point,
+      final Panel before,
+      final Panel after,
+      final String verdict,
+      final String post,
+      final String preview) {
+    this(headline, point, before, after, verdict, post, preview, BEFORE_AFTER);
+  }
+
+  /** The same poster, made from a topic of another template. */
+  public Content withTemplate(final String other) {
+    return new Content(headline, point, before, after, verdict, post, preview, other);
   }
 
   /**

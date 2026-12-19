@@ -9,3 +9,6 @@ input { width: 100%; padding: .5rem; margin-top: .3rem; border-radius: 6px; bord
 pre { white-space: pre-wrap; background: #1e293b; padding: 1rem; border-radius: 8px; }
 .note { color: #fbbf24; }
 li { margin: .25rem 0; }
+
+.links a, #earlier a { color: #7cb7ff; margin-right: 1em; }
+#earlier a { margin-right: 0; }

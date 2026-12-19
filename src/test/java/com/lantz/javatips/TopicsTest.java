@@ -33,12 +33,18 @@ class TopicsTest {
         .allSatisfy(
             t -> {
               assertThat(t.level()).isBetween(1, 3);
-              assertThat(t.template()).isEqualTo("before-after");
+              assertThat(t.template()).isIn("before-after", "explainer");
               assertThat(t.title()).isNotBlank();
               assertThat(t.point()).endsWith(".");
             });
     assertThat(new HashSet<>(topics.all().stream().map(Topic::level).toList()))
         .containsExactlyInAnyOrder(1, 2, 3);
+  }
+
+  @Test
+  void thePoolHasBothKindsOfTip() {
+    assertThat(new Topics().all().stream().map(Topic::template).distinct())
+        .containsExactlyInAnyOrder("before-after", "explainer");
   }
 
   @Test

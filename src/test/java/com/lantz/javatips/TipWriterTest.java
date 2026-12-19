@@ -142,6 +142,20 @@ class TipWriterTest {
   }
 
   @Test
+  void anExplainerIsAskedForAnExampleAndNotesAndKeepsItsTemplate() {
+    final Topic feature = new Topic("f", "F", "The point.", "core", 1, Content.EXPLAINER);
+    final Chat chat = new Chat(GOOD, OK);
+    final TipWriter.Written written = writer(chat).write(feature, List.of());
+    assertThat(written.content().template()).isEqualTo(Content.EXPLAINER);
+    assertThat(chat.asked.get(0).userPrompt())
+        .contains("explains a feature")
+        .contains("\"label\": \"Example\"")
+        .contains("when to use it");
+    final TipWriter.Written compared = writer(new Chat(GOOD, OK)).write(Samples.topic(), List.of());
+    assertThat(compared.content().template()).isEqualTo(Content.BEFORE_AFTER);
+  }
+
+  @Test
   void aTipWithNoCodeHasNothingToNote() {
     final String text = GOOD.replace("\"code\": true", "\"code\": false");
     assertThat(writer(new Chat(text, OK)).write(Samples.topic(), List.of()).problem()).isEmpty();
@@ -217,7 +231,7 @@ class TipWriterTest {
             "the label is over 20 characters",
             "the panel \"After\" has 0 lines, and needs 1 to 12",
             "the panel \"After\" has 13 lines, and needs 1 to 12",
-            "a line of \"Before\" is over 58 characters",
+            "a line of \"Before\" is over 90 characters",
             "a line of \"After\" is over 160 characters",
             "the preview is over 12 characters");
     for (int i = 0; i < cases.size(); i++) {

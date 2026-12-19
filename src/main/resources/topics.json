@@ -310,5 +310,181 @@
     "area": "core",
     "level": 2,
     "template": "before-after"
+  },
+  {
+    "id": "generics-wildcards",
+    "title": "Generic wildcards: ? extends and ? super",
+    "point": "Producer extends, consumer super: what each wildcard lets you read and write.",
+    "area": "core",
+    "level": 2,
+    "template": "explainer"
+  },
+  {
+    "id": "functional-interfaces",
+    "title": "The functional interfaces you meet every day",
+    "point": "Function, Supplier, Consumer, Predicate and UnaryOperator: what each takes and returns.",
+    "area": "core",
+    "level": 1,
+    "template": "explainer"
+  },
+  {
+    "id": "method-references",
+    "title": "The four kinds of method reference",
+    "point": "Static, bound, unbound and constructor references, and the lambda each replaces.",
+    "area": "core",
+    "level": 1,
+    "template": "explainer"
+  },
+  {
+    "id": "collectors-grouping",
+    "title": "Collectors.groupingBy and its downstream collectors",
+    "point": "Group, count, map and join in one pass over a stream.",
+    "area": "core",
+    "level": 2,
+    "template": "explainer"
+  },
+  {
+    "id": "optional-chaining",
+    "title": "Optional.map, flatMap and or",
+    "point": "Chain absent-or-present values without a null check in sight.",
+    "area": "core",
+    "level": 2,
+    "template": "explainer"
+  },
+  {
+    "id": "enums-behaviour",
+    "title": "Enums with fields and behaviour",
+    "point": "Each constant can carry data and its own method bodies.",
+    "area": "core",
+    "level": 1,
+    "template": "explainer"
+  },
+  {
+    "id": "interface-methods",
+    "title": "Default, static and private interface methods",
+    "point": "How an interface grows without breaking its implementers.",
+    "area": "core",
+    "level": 1,
+    "template": "explainer"
+  },
+  {
+    "id": "nested-classes",
+    "title": "The four kinds of nested class",
+    "point": "Static nested, inner, local and anonymous: what each captures.",
+    "area": "core",
+    "level": 1,
+    "template": "explainer"
+  },
+  {
+    "id": "multi-catch-suppressed",
+    "title": "Multi-catch and suppressed exceptions",
+    "point": "One handler for several types, and what try-with-resources keeps when two things fail.",
+    "area": "core",
+    "level": 2,
+    "template": "explainer"
+  },
+  {
+    "id": "annotation-processing-retention",
+    "title": "Writing your own annotation",
+    "point": "Retention, target and reading an annotation at runtime.",
+    "area": "core",
+    "level": 2,
+    "template": "explainer"
+  },
+  {
+    "id": "jshell",
+    "title": "JShell: try Java without a class",
+    "point": "A REPL for snippets, imports and quick experiments.",
+    "area": "java9",
+    "level": 1,
+    "template": "explainer"
+  },
+  {
+    "id": "source-launch",
+    "title": "Run a .java file directly",
+    "point": "java Hello.java compiles in memory and runs it, no build step.",
+    "area": "java11",
+    "level": 1,
+    "template": "explainer"
+  },
+  {
+    "id": "unnamed-variables",
+    "title": "Unnamed variables and patterns with _",
+    "point": "Say that a variable is unused, and the compiler holds you to it.",
+    "area": "java21",
+    "level": 2,
+    "template": "explainer"
+  },
+  {
+    "id": "stream-gatherers",
+    "title": "Stream gatherers",
+    "point": "Custom intermediate operations such as windows and folds.",
+    "area": "java25",
+    "level": 3,
+    "template": "explainer"
+  },
+  {
+    "id": "foreign-function-api",
+    "title": "The Foreign Function and Memory API",
+    "point": "Call native code and use off-heap memory without JNI.",
+    "area": "java25",
+    "level": 3,
+    "template": "explainer"
+  },
+  {
+    "id": "module-basics",
+    "title": "Java modules in five minutes",
+    "point": "module-info.java, exports, requires and what the module path enforces.",
+    "area": "java9",
+    "level": 2,
+    "template": "explainer"
+  },
+  {
+    "id": "flight-recorder",
+    "title": "Java Flight Recorder",
+    "point": "Record a running JVM with low overhead and open it in JDK Mission Control.",
+    "area": "core",
+    "level": 3,
+    "template": "explainer"
+  },
+  {
+    "id": "spring-profiles",
+    "title": "Spring profiles",
+    "point": "Switch beans and properties by environment without changing code.",
+    "area": "spring",
+    "level": 1,
+    "template": "explainer"
+  },
+  {
+    "id": "spring-conditional-property",
+    "title": "@ConditionalOnProperty",
+    "point": "Create a bean only when a property is set, the heart of auto-configuration.",
+    "area": "spring",
+    "level": 2,
+    "template": "explainer"
+  },
+  {
+    "id": "spring-application-events",
+    "title": "Spring application events",
+    "point": "Publish an event and let listeners react without knowing each other.",
+    "area": "spring",
+    "level": 2,
+    "template": "explainer"
+  },
+  {
+    "id": "spring-bean-validation",
+    "title": "Bean Validation on request bodies",
+    "point": "Annotate the record, add @Valid, and let Spring return the 400.",
+    "area": "spring",
+    "level": 1,
+    "template": "explainer"
+  },
+  {
+    "id": "spring-health-groups",
+    "title": "Actuator health groups",
+    "point": "Separate liveness from readiness so an orchestrator restarts the right thing.",
+    "area": "spring",
+    "level": 2,
+    "template": "explainer"
   }
 ]

@@ -37,12 +37,69 @@ public class TipWriter {
   /** How often a poster is asked for before the tip is given up on. */
   static final int ATTEMPTS = 3;
 
+  /** Sentences in an explainer's second panel. */
+  static final int ASK_NOTES = 6;
+
+  private static final String COMPARING_LEAD = "Write a Java tip as a before-and-after poster.\n";
+  private static final String EXPLAINER_LEAD =
+      "Write a Java tip that explains a feature, as a poster: what it is, how to use it, when.\n";
+
+  private static final String COMMON =
+      """
+      Topic: %1$s. The point: %2$s (area: %3$s).
+      - "headline": one clear line, at most %4$d characters.
+      - "point": the idea in one sentence, at most %5$d characters.
+      """;
+
+  private static final String CODE_RULES =
+      """
+      Code lines are members of a class (fields, methods, nested types; no statements outside a
+      method), written as in a style guide: normal spacing, one statement per line, two-space
+      indent, never squeezed together. At most %8$d characters each (a long one is wrapped on the
+      poster, so prefer short), and they compile on Java 27 with java.util, java.util.function,
+      java.util.stream and java.util.concurrent imported.
+      """;
+
+  private static final String COMPARING_PANELS =
+      """
+      - "before" and "after": each {"label": "Before" or "After" (at most %6$d characters),
+        "code": true when the lines are Java, "lines": 3 to %7$d lines, never more}.
+      """
+          + CODE_RULES
+          + """
+      Use "code": false and short plain sentences, at most %9$d characters each, when the idea has
+      no short code (Spring).
+      - "verdict": one line, the rule to remember, at most %10$d characters.
+      """;
+
+  private static final String EXPLAINER_PANELS =
+      """
+      - "before": the example: {"label": "Example" (at most %6$d characters), "code": true,
+        "lines": 3 to %7$d lines of Java that use the feature}.
+      """
+          + CODE_RULES
+          + """
+      - "after": what to know: {"label": "How it works" (at most %6$d characters), "code": false,
+        "lines": 3 to %15$d plain sentences, at most %9$d characters each, no code and no Markdown:
+        what the feature does, a detail that surprises people, when to reach for it}.
+      - "verdict": one line, when to use it, at most %10$d characters.
+      """;
+
+  private static final String REST =
+      """
+      - "post": the LinkedIn post, at most %11$d characters, plain text, no hashtag spam.
+      - "preview": "" unless the tip uses a preview feature, then its Java version ("Java 25").
+      %14$s%12$s%13$s
+      JSON: {"headline": "...", "point": "...", "before": {"label": "...", "code": true,
+      "lines": ["..."]}, "after": {...}, "verdict": "...", "post": "...", "preview": ""}
+      """;
+
   /** What the model is asked for: less than the poster takes, so a little too much still fits. */
   static final int ASK_HEADLINE = 60;
 
   static final int ASK_POINT = 130;
-  static final int ASK_LINES = 8;
-  static final int ASK_CODE_LINE = 46;
+  static final int ASK_LINES = 10;
+  static final int ASK_CODE_LINE = 70;
   static final int ASK_TEXT_LINE = 90;
   static final int ASK_VERDICT = 70;
 
@@ -53,7 +110,7 @@ public class TipWriter {
   static final int MAX_POINT = 150;
   static final int MAX_LABEL = 20;
   static final int MAX_LINES = 12;
-  static final int MAX_CODE_LINE = 58;
+  static final int MAX_CODE_LINE = 90;
   static final int MAX_TEXT_LINE = 160;
   static final int MAX_VERDICT = 90;
   static final int MAX_POST = 1300;
@@ -156,7 +213,7 @@ public class TipWriter {
                     .withMaxTokens(4000)
                     .withTemperature(0.4))
             .text();
-    final Content content = parse(reply);
+    final Content content = parse(reply).withTemplate(topic.template());
     final String shape = shape(content);
     if (!shape.isEmpty()) throw new Refused(shape);
     for (final Content.Panel panel : List.of(content.before(), content.after())) {
@@ -257,24 +314,11 @@ public class TipWriter {
             : "The user vetoed earlier posters of this tip, saying: "
                 + String.join("; ", posterVetoes)
                 + ". Make this one different.\n";
-    return """
-        Write a Java tip as a before-and-after poster.
-        Topic: %1$s. The point: %2$s (area: %3$s).
-        - "headline": one opinionated line, at most %4$d characters.
-        - "point": the idea in one sentence, at most %5$d characters.
-        - "before" and "after": each {"label": "Before" or "After" (at most %6$d characters),
-          "code": true when the lines are Java, "lines": 3 to %7$d lines, never more}. Code lines
-          are members of a class (fields, methods, nested types; no statements outside a method), at
-          most %8$d characters each, and compile on Java 27 with java.util, java.util.function,
-          java.util.stream and java.util.concurrent imported. Use "code": false and short plain
-          sentences, at most %9$d characters each, when the idea has no short code (Spring).
-        - "verdict": one line, at most %10$d characters.
-        - "post": the LinkedIn post, at most %11$d characters, plain text, no hashtag spam.
-        - "preview": "" unless the tip uses a preview feature, then its Java version ("Java 25").
-        %14$s%12$s%13$s
-        JSON: {"headline": "...", "point": "...", "before": {"label": "...", "code": true,
-        "lines": ["..."]}, "after": {...}, "verdict": "...", "post": "...", "preview": ""}
-        """
+    final boolean explainer = Content.EXPLAINER.equals(topic.template());
+    return (explainer ? EXPLAINER_LEAD : COMPARING_LEAD)
+        .concat(COMMON)
+        .concat(explainer ? EXPLAINER_PANELS : COMPARING_PANELS)
+        .concat(REST)
         .formatted(
             topic.title(),
             topic.point(),
@@ -292,7 +336,8 @@ public class TipWriter {
             SPRING.equals(topic.area())
                 ? "Spring's jars are not on the compile path: write its annotations as in an editor"
                     + " and keep the rest plain Java.\n"
-                : "");
+                : "",
+            ASK_NOTES);
   }
 
   private static String checkPrompt(final Topic topic, final Content c) {

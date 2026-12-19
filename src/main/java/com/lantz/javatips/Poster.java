@@ -28,6 +28,7 @@ import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import javax.imageio.ImageIO;
 import org.springframework.stereotype.Component;
 
@@ -47,6 +48,8 @@ public class Poster {
   private static final int PANEL_HEIGHT = 450;
   private static final int PANEL_WIDTH = (WIDTH - 3 * MARGIN) / 2;
   private static final int BAR = 56;
+  private static final String BULLET = "• ";
+  private static final String CONTINUED = "   ";
   private static final int MAX_TYPE = 24;
   private static final int MIN_TYPE = 12;
   private static final Color INK = new Color(0xF1F5F9);
@@ -54,6 +57,8 @@ public class Poster {
   private static final Color CARD = new Color(0x1E293B);
   private static final Color BEFORE = new Color(0xDC2626);
   private static final Color AFTER = new Color(0x16A34A);
+  private static final Color EXAMPLE = new Color(0x2563EB);
+  private static final Color EXPLANATION = new Color(0x0D9488);
   private static final Color BADGE = new Color(0xF59E0B);
 
   /** The poster as a PNG. */
@@ -68,8 +73,11 @@ public class Poster {
       g.fillRect(0, 0, WIDTH, HEIGHT);
       int y = text(g, content.headline(), new Font(Font.SANS_SERIF, Font.BOLD, 46), INK, 110, 2);
       text(g, content.point(), new Font(Font.SANS_SERIF, Font.PLAIN, 24), MUTED, y + 12, 2);
-      panel(g, MARGIN, content.before(), BEFORE);
-      panel(g, 2 * MARGIN + PANEL_WIDTH, content.after(), AFTER);
+      // Both panels share a type size: the one the more crowded of them fits.
+      final int size = Math.min(fitSize(g, content.before()), fitSize(g, content.after()));
+      final boolean explainer = Content.EXPLAINER.equals(content.template());
+      panel(g, MARGIN, content.before(), explainer ? EXAMPLE : BEFORE, size);
+      panel(g, 2 * MARGIN + PANEL_WIDTH, content.after(), explainer ? EXPLANATION : AFTER, size);
       verdict(g, content.verdict());
       if (!content.preview().isBlank()) badge(g, "Preview in " + content.preview());
     } finally {
@@ -100,6 +108,27 @@ public class Poster {
     return lines;
   }
 
+  /**
+   * A line of code no wider than a width: a longer one is broken at its last space that fits, and
+   * the rest is indented four more spaces; with no space to break at, it is cut where it must be.
+   */
+  static List<String> wrapCode(final String code, final FontMetrics metrics, final int width) {
+    final List<String> lines = new ArrayList<>();
+    final String indent = code.substring(0, code.length() - code.stripLeading().length());
+    String rest = code;
+    while (metrics.stringWidth(rest) > width) {
+      int cut = rest.length();
+      while (cut > 1 && metrics.stringWidth(rest.substring(0, cut)) > width) cut--;
+      final int lead = rest.length() - rest.stripLeading().length();
+      final int space = rest.lastIndexOf(' ', cut);
+      final int at = space > lead ? space : cut;
+      lines.add(rest.substring(0, at).stripTrailing());
+      rest = indent + "    " + rest.substring(at).strip();
+    }
+    lines.add(rest);
+    return lines;
+  }
+
   /** Draws wrapped text with its baseline of the first line at {@code y}; returns the next y. */
   private static int text(
       final Graphics2D g,
@@ -121,7 +150,11 @@ public class Poster {
   }
 
   private static void panel(
-      final Graphics2D g, final int x, final Content.Panel panel, final Color accent) {
+      final Graphics2D g,
+      final int x,
+      final Content.Panel panel,
+      final Color accent,
+      final int size) {
     g.setColor(CARD);
     g.fillRoundRect(x, PANEL_TOP, PANEL_WIDTH, PANEL_HEIGHT, 24, 24);
     g.setColor(accent);
@@ -132,13 +165,7 @@ public class Poster {
     g.drawString(panel.label(), x + 20, PANEL_TOP + 38);
     g.setColor(INK);
     final String family = panel.code() ? Font.MONOSPACED : Font.SANS_SERIF;
-    // The largest type in which the lines (wrapped, if they are sentences) fit the panel.
-    int size = MAX_TYPE;
-    List<String> shown = shown(g, panel, family, size);
-    while (size > MIN_TYPE && !fits(g, panel, shown)) {
-      size--;
-      shown = shown(g, panel, family, size);
-    }
+    final List<String> shown = shown(g, panel, family, size);
     final FontMetrics metrics = g.getFontMetrics();
     int y = PANEL_TOP + BAR + 20 + metrics.getAscent();
     for (final String part : shown) {
@@ -147,14 +174,34 @@ public class Poster {
     }
   }
 
+  /** The largest type size in which a panel's lines (wrapped, if sentences) fit it. */
+  private static int fitSize(final Graphics2D g, final Content.Panel panel) {
+    final String family = panel.code() ? Font.MONOSPACED : Font.SANS_SERIF;
+    int size = MAX_TYPE;
+    while (size > MIN_TYPE && !fits(g, panel, shown(g, panel, family, size))) {
+      size--;
+    }
+    return size;
+  }
+
   /** The lines a panel shows in a type size: as written for code, wrapped for sentences. */
   private static List<String> shown(
       final Graphics2D g, final Content.Panel panel, final String family, final int size) {
     g.setFont(new Font(family, Font.PLAIN, size));
     final FontMetrics metrics = g.getFontMetrics();
-    if (panel.code()) return panel.lines();
+    if (panel.code()) {
+      return panel.lines().stream()
+          .flatMap(line -> wrapCode(line, metrics, PANEL_WIDTH - 40).stream())
+          .toList();
+    }
+    final int indent = metrics.stringWidth(BULLET);
     return panel.lines().stream()
-        .flatMap(line -> wrap(line, metrics, PANEL_WIDTH - 40).stream())
+        .flatMap(
+            line -> {
+              final List<String> parts = wrap(line, metrics, PANEL_WIDTH - 40 - indent);
+              return IntStream.range(0, parts.size())
+                  .mapToObj(i -> (i == 0 ? BULLET : CONTINUED) + parts.get(i));
+            })
         .toList();
   }
 

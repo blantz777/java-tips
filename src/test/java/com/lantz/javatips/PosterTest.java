@@ -109,6 +109,47 @@ class PosterTest {
     assertThat(read(poster.png(impossible)).getHeight()).isEqualTo(Poster.HEIGHT);
   }
 
+  private static FontMetrics metrics() {
+    final BufferedImage scratch = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+    return scratch.createGraphics().getFontMetrics(new Font(Font.MONOSPACED, Font.PLAIN, 20));
+  }
+
+  @Test
+  void anExplainerIsDrawnInTheExampleAndExplanationColours() throws IOException {
+    final Content comparing = Samples.content();
+    final Content explainer = comparing.withTemplate(Content.EXPLAINER);
+    final BufferedImage a = read(poster.png(comparing));
+    final BufferedImage b = read(poster.png(explainer));
+    // the label bars are where the panels' accent colours are
+    assertThat(b.getRGB(60, 320)).isNotEqualTo(a.getRGB(60, 320));
+    assertThat(b.getRGB(640, 320)).isNotEqualTo(a.getRGB(640, 320));
+  }
+
+  @Test
+  void aLongLineOfCodeIsBrokenAtASpaceAndTheRestIndented() {
+    final FontMetrics metrics = metrics();
+    final int width = metrics.stringWidth("  int total = a + b + c;");
+    final List<String> lines =
+        Poster.wrapCode("  int total = alpha + beta + gamma + delta;", metrics, width);
+    assertThat(lines.get(0)).startsWith("  int total =");
+    assertThat(lines.get(1)).startsWith("      ");
+    assertThat(lines)
+        .allSatisfy(l -> assertThat(metrics.stringWidth(l)).isLessThanOrEqualTo(width));
+    assertThat(String.join(" ", lines).trim().split("\\s+"))
+        .containsExactly("int", "total", "=", "alpha", "+", "beta", "+", "gamma", "+", "delta;");
+  }
+
+  @Test
+  void aLineWithNoSpaceToBreakAtIsCutWhereItMust() {
+    final FontMetrics metrics = metrics();
+    final int width = metrics.stringWidth("xxxxxxxx");
+    final List<String> lines = Poster.wrapCode("y".repeat(30), metrics, width);
+    assertThat(lines).hasSizeGreaterThan(2);
+    assertThat(lines)
+        .allSatisfy(l -> assertThat(metrics.stringWidth(l)).isLessThanOrEqualTo(width));
+    assertThat(Poster.wrapCode("short", metrics, width)).containsExactly("short");
+  }
+
   @Test
   void textIsBrokenAtSpacesAndAWordTooWideIsKeptWhole() {
     final BufferedImage scratch = new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB);
