@@ -16,6 +16,7 @@
 package com.lantz.javatips;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.lantz.cloudchat.CloudChatException;
 import com.lantz.cloudchat.CloudChatProvider;
@@ -23,8 +24,10 @@ import com.lantz.cloudchat.CloudChatRequest;
 import com.lantz.cloudchat.CloudChatResponse;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class TipWriterTest {
@@ -263,5 +266,135 @@ class TipWriterTest {
         writer(new Chat(new CloudChatException("down", null))).write(Samples.topic(), List.of());
     assertThat(written.content()).isNull();
     assertThat(written.problem()).isEqualTo("a model could not be asked: down");
+  }
+
+  private static String poster(final boolean beforeCode, final boolean afterCode) {
+    return "{\"headline\": \"H\", \"point\": \"P\", \"before\": {\"label\": \"Before\","
+        + " \"code\": "
+        + beforeCode
+        + ", \"lines\": [\"static int one() { return 1; }\"]}, \"after\": {\"label\":"
+        + " \"After\", \"code\": "
+        + afterCode
+        + ", \"lines\": [\"static int two() { return 2; }\"]}, \"verdict\": \"V\","
+        + " \"post\": \"X\", \"preview\": \"\"}";
+  }
+
+  private static String noteFor(final String area, final CodeCheck code, final String reply) {
+    final Topic topic = new Topic("t", "T", "P.", area, 1, Content.BEFORE_AFTER);
+    return new TipWriter(new Chat(reply, OK), "writer", "checker", code)
+        .write(topic, List.of())
+        .problem();
+  }
+
+  @Test
+  void theNoteNamesWhatWasNotCompiledWhicheverPanelHoldsTheCode() {
+    final CodeCheck none = new CodeCheck(null);
+    for (final boolean[] panels : new boolean[][] {{true, false}, {false, true}, {true, true}}) {
+      final String reply = poster(panels[0], panels[1]);
+      assertThat(noteFor("spring", new CodeCheck(), reply))
+          .isEqualTo("Spring code is not compiled");
+      assertThat(noteFor("core", none, reply)).contains("no Java compiler");
+    }
+    assertThat(noteFor("spring", new CodeCheck(), poster(false, false))).isEmpty();
+    assertThat(noteFor("core", none, poster(false, false))).isEmpty();
+    assertThat(noteFor("core", new CodeCheck(), poster(true, true))).isEmpty();
+  }
+
+  @Test
+  void theCompilerIsToldWhetherTheTipUsesAPreviewFeature() {
+    final List<Boolean> flags = new ArrayList<>();
+    final CodeCheck spy =
+        new CodeCheck() {
+          @Override
+          public Optional<String> problem(final List<String> lines, final boolean preview) {
+            flags.add(preview);
+            return Optional.empty();
+          }
+        };
+    noteFor("core", spy, poster(true, false));
+    noteFor(
+        "core", spy, poster(true, false).replace("\"preview\": \"\"", "\"preview\": \"Java 25\""));
+    assertThat(flags).containsExactly(false, true);
+  }
+
+  @Test
+  void aSecondTryIsToldWhyTheFirstWasRefusedAndAFirstIsNot() {
+    final Chat chat = new Chat("no json at all", GOOD, OK);
+    writer(chat).write(Samples.topic(), List.of());
+    assertThat(chat.asked.get(0).userPrompt()).doesNotContain("An earlier try was refused");
+    assertThat(chat.asked.get(1).userPrompt())
+        .contains("An earlier try was refused: the answer was not a JSON object.");
+  }
+
+  @Test
+  void earlierPosterVetoesAreInThePromptOnlyWhenThereAreSome() {
+    final Chat none = new Chat(GOOD, OK);
+    writer(none).write(Samples.topic(), List.of());
+    assertThat(none.asked.get(0).userPrompt()).doesNotContain("vetoed");
+    final Chat some = new Chat(GOOD, OK);
+    writer(some).write(Samples.topic(), List.of("too wordy", "dull"));
+    assertThat(some.asked.get(0).userPrompt())
+        .contains("The user vetoed earlier posters of this tip, saying: too wordy; dull.");
+  }
+
+  @Test
+  void aComparingTipAndAnExplainerAreAskedForDifferentPosters() {
+    final Chat comparing = new Chat(GOOD, OK);
+    writer(comparing).write(Samples.topic(), List.of());
+    assertThat(comparing.asked.get(0).userPrompt())
+        .contains("before-and-after poster")
+        .contains("\"label\": \"Before\" or \"After\"")
+        .doesNotContain("explains a feature")
+        .doesNotContain("How it works")
+        .doesNotContain("Spring's jars");
+    final Chat explainer = new Chat(GOOD, OK);
+    writer(explainer).write(new Topic("f", "F", "P.", "core", 1, Content.EXPLAINER), List.of());
+    assertThat(explainer.asked.get(0).userPrompt())
+        .contains("explains a feature")
+        .contains("How it works")
+        .doesNotContain("before-and-after poster");
+  }
+
+  @Test
+  void aReplyMissingAPanelsLabelOrItsLinesIsRefusedNamingThePanel() {
+    final String noLabel = GOOD.replace("\"label\": \"Before\", ", "");
+    assertThatThrownBy(() -> TipWriter.parse(noLabel)).hasMessageContaining("before panel");
+    final String noLines = GOOD.replace("\"lines\": [\"Fine.\"]", "\"lines\": \"Fine.\"");
+    assertThatThrownBy(() -> TipWriter.parse(noLines)).hasMessageContaining("after panel");
+  }
+
+  private static Content shaped(
+      final String headline, final Content.Panel before, final Content.Panel after) {
+    return new Content(headline, "P", before, after, "V", "X", "");
+  }
+
+  private static Content.Panel panelOf(final boolean code, final String... lines) {
+    return new Content.Panel("L", code, List.of(lines));
+  }
+
+  @Test
+  void theLimitsOfAPosterAreInclusive() {
+    final Content.Panel fine = panelOf(false, "ok");
+    assertThat(TipWriter.shape(shaped("h".repeat(TipWriter.MAX_HEADLINE), fine, fine))).isEmpty();
+    assertThat(TipWriter.shape(shaped("h".repeat(TipWriter.MAX_HEADLINE + 1), fine, fine)))
+        .contains("headline is over " + TipWriter.MAX_HEADLINE);
+    final String[] most = Collections.nCopies(TipWriter.MAX_LINES, "ok").toArray(String[]::new);
+    assertThat(TipWriter.shape(shaped("h", panelOf(false, most), fine))).isEmpty();
+    final String[] over = Collections.nCopies(TipWriter.MAX_LINES + 1, "ok").toArray(String[]::new);
+    assertThat(TipWriter.shape(shaped("h", panelOf(false, over), fine))).contains("has 13 lines");
+    assertThat(
+            TipWriter.shape(shaped("h", panelOf(true, "x".repeat(TipWriter.MAX_CODE_LINE)), fine)))
+        .isEmpty();
+    assertThat(
+            TipWriter.shape(
+                shaped("h", panelOf(true, "x".repeat(TipWriter.MAX_CODE_LINE + 1)), fine)))
+        .contains("over " + TipWriter.MAX_CODE_LINE);
+    assertThat(
+            TipWriter.shape(shaped("h", fine, panelOf(false, "x".repeat(TipWriter.MAX_TEXT_LINE)))))
+        .isEmpty();
+    assertThat(
+            TipWriter.shape(
+                shaped("h", fine, panelOf(false, "x".repeat(TipWriter.MAX_TEXT_LINE + 1)))))
+        .contains("over " + TipWriter.MAX_TEXT_LINE);
   }
 }

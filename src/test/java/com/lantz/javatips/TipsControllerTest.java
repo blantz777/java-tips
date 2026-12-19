@@ -79,7 +79,9 @@ class TipsControllerTest {
     mvc.perform(get("/api/tips/" + id + "/poster.png")).andExpect(status().isNotFound());
     chat.replies.add(Samples.GOOD_JSON);
     chat.replies.add("OK");
-    mvc.perform(post("/api/tips/" + id + "/accept")).andExpect(status().isOk());
+    mvc.perform(post("/api/tips/" + id + "/accept"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(id));
     mvc.perform(get("/api/tips/" + id + "/poster.png"))
         .andExpect(status().isOk())
         .andExpect(content().contentType(MediaType.IMAGE_PNG));
@@ -132,6 +134,24 @@ class TipsControllerTest {
                 .content("{\"reason\": \"wrong\"}"))
         .andExpect(status().isOk());
     mvc.perform(get("/api/tips/" + id)).andExpect(jsonPath("$.status").value("DROPPED"));
+  }
+
+  @Test
+  void aReasonIsKeptWithoutItsSurroundingSpaceAndAMissingOneIsBlank() throws Exception {
+    final String id = todayId();
+    mvc.perform(
+            post("/api/tips/" + id + "/veto")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\": \"  too basic  \"}"))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/tips/" + id)).andExpect(jsonPath("$.reason").value("too basic"));
+    final String next = todayId();
+    mvc.perform(
+            post("/api/tips/" + next + "/veto")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\": null}"))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/tips/" + next)).andExpect(jsonPath("$.reason").value(""));
   }
 
   @Test
@@ -203,6 +223,14 @@ class TipsControllerTest {
         .andExpect(status().isForbidden());
     mvc.perform(get("/api/tips/x/poster.png").header("X-Forwarded-For", "203.0.113.5"))
         .andExpect(status().isForbidden());
+    mvc.perform(get("/api/tips/x/post.txt").header("X-Forwarded-For", "203.0.113.5"))
+        .andExpect(status().isForbidden());
+    mvc.perform(get("/api/tips/x").header("X-Forwarded-For", "203.0.113.5"))
+        .andExpect(status().isForbidden());
+    for (final String action : new String[] {"retry", "veto", "poster-veto", "posted"}) {
+      mvc.perform(post("/api/tips/x/" + action).header("X-Forwarded-For", "203.0.113.5"))
+          .andExpect(status().isForbidden());
+    }
     mvc.perform(
             get("/api/today")
                 .with(

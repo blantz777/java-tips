@@ -19,9 +19,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.awt.Font;
 import java.awt.FontMetrics;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -161,5 +163,119 @@ class PosterTest {
     assertThat(Poster.wrap("supercalifragilistic x", metrics, 10))
         .containsExactly("supercalifragilistic", "x");
     assertThat(Poster.wrap("", metrics, width)).containsExactly("");
+  }
+
+  private static Graphics2D graphics() {
+    return new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics();
+  }
+
+  private static FontMetrics mono(final int size) {
+    return graphics().getFontMetrics(new Font(Font.MONOSPACED, Font.PLAIN, size));
+  }
+
+  private static Content.Panel panel(final boolean code, final List<String> lines) {
+    return new Content.Panel("L", code, lines);
+  }
+
+  @Test
+  void aLineIsAQuarterTallerThanItsFont() {
+    final FontMetrics metrics = mono(20);
+    assertThat(Poster.lineHeight(metrics))
+        .isEqualTo((int) (metrics.getHeight() * 1.15))
+        .isGreaterThan(metrics.getHeight());
+  }
+
+  @Test
+  void theTypeIsTheLargestThatFitsAndNeverSmallerThanTheLeastAllowed() {
+    final Graphics2D g = graphics();
+    assertThat(Poster.fitSize(g, panel(false, List.of("ok")))).isEqualTo(Poster.MAX_TYPE);
+    final List<String> sentences =
+        Collections.nCopies(
+            8, "A sentence that wraps over more than one line of the narrow panel.");
+    final int crowded = Poster.fitSize(g, panel(false, sentences));
+    assertThat(crowded).isBetween(Poster.MIN_TYPE + 1, Poster.MAX_TYPE - 1);
+    assertThat(Poster.fitSize(g, panel(false, Collections.nCopies(30, "x".repeat(200)))))
+        .isEqualTo(Poster.MIN_TYPE);
+    // Code is set in a monospaced font and sentences in a proportional one: the same words need a
+    // different size in each.
+    final List<String> words = Collections.nCopies(6, "i ".repeat(45));
+    assertThat(Poster.fitSize(g, panel(true, words)))
+        .isNotEqualTo(Poster.fitSize(g, panel(false, words)));
+  }
+
+  @Test
+  void aPanelFitsUpToItsWidthAndItsHeightExactly() {
+    final Graphics2D g = graphics();
+    final int width = Poster.PANEL_WIDTH - 40;
+    int size = 0;
+    int chars = 0;
+    for (int s = 8; s < 60 && size == 0; s++) {
+      g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, s));
+      for (int n = 1; n < 150 && size == 0; n++) {
+        if (g.getFontMetrics().stringWidth("x".repeat(n)) == width) {
+          size = s;
+          chars = n;
+        }
+      }
+    }
+    assertThat(size).as("a monospaced size with a line exactly the panel's width").isPositive();
+    g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, size));
+    assertThat(Poster.fits(g, panel(true, List.of("x".repeat(chars))), List.of("x".repeat(chars))))
+        .isTrue();
+    assertThat(
+            Poster.fits(
+                g, panel(true, List.of("x".repeat(chars + 1))), List.of("x".repeat(chars + 1))))
+        .isFalse();
+    // Sentences are wrapped, so a wide line of one is never "too wide".
+    assertThat(Poster.fits(g, panel(false, List.of("x")), List.of("x".repeat(chars + 20))))
+        .isTrue();
+
+    final int room = Poster.PANEL_HEIGHT - Poster.BAR - 40;
+    int lines = 0;
+    for (int s = 8; s < 120 && lines == 0; s++) {
+      g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, s));
+      final int height = Poster.lineHeight(g.getFontMetrics());
+      if (room % height == 0 && room / height <= 12) lines = room / height;
+    }
+    assertThat(lines).as("a size whose lines fill the panel's height exactly").isPositive();
+    assertThat(Poster.fits(g, panel(false, List.of("x")), Collections.nCopies(lines, "x")))
+        .isTrue();
+    assertThat(Poster.fits(g, panel(false, List.of("x")), Collections.nCopies(lines + 1, "x")))
+        .isFalse();
+  }
+
+  @Test
+  void codeIsShownAsWrittenAndSentencesAreBulletedAndWrappedWithinThePanel() {
+    final Graphics2D g = graphics();
+    assertThat(Poster.shown(g, panel(true, List.of("  a;", "b;")), Font.MONOSPACED, 17))
+        .containsExactly("  a;", "b;");
+    assertThat(g.getFont().getFamily())
+        .isEqualTo(new Font(Font.MONOSPACED, Font.PLAIN, 17).getFamily());
+    assertThat(g.getFont().getSize()).isEqualTo(17);
+    assertThat(Poster.shown(g, panel(false, List.of("one two")), Font.SANS_SERIF, 20))
+        .containsExactly("• one two");
+    final List<String> shown =
+        Poster.shown(g, panel(false, List.of("word ".repeat(60))), Font.SANS_SERIF, 20);
+    final FontMetrics metrics = g.getFontMetrics();
+    assertThat(shown).hasSizeGreaterThan(2);
+    assertThat(shown.get(0)).startsWith("• ");
+    assertThat(shown.subList(1, shown.size())).allSatisfy(l -> assertThat(l).startsWith("   w"));
+    assertThat(shown)
+        .allSatisfy(
+            l ->
+                assertThat(metrics.stringWidth(l))
+                    .isLessThanOrEqualTo(Poster.PANEL_WIDTH - 40 + 8));
+    assertThat(shown.stream().filter(l -> l.startsWith("• ")).map(metrics::stringWidth))
+        .allSatisfy(w -> assertThat(w).isLessThanOrEqualTo(Poster.PANEL_WIDTH - 40));
+  }
+
+  @Test
+  void aLineOfCodeExactlyTheWidthStaysWholeAndAPrefixExactlyTheWidthIsKept() {
+    final FontMetrics metrics = mono(20);
+    final int four = metrics.stringWidth("aaaa");
+    assertThat(Poster.wrapCode("aaaa", metrics, four)).containsExactly("aaaa");
+    final int eight = metrics.stringWidth("aaaaaaaa");
+    assertThat(Poster.wrapCode("aaaaaaaa bbbb", metrics, eight))
+        .containsExactly("aaaaaaaa", "    bbbb");
   }
 }

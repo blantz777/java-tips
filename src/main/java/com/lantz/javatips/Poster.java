@@ -45,13 +45,13 @@ public class Poster {
   private static final Pattern SPACES = Pattern.compile("\\s+");
   private static final int MARGIN = 48;
   private static final int PANEL_TOP = 300;
-  private static final int PANEL_HEIGHT = 450;
-  private static final int PANEL_WIDTH = (WIDTH - 3 * MARGIN) / 2;
-  private static final int BAR = 56;
+  static final int PANEL_HEIGHT = 450;
+  static final int PANEL_WIDTH = (WIDTH - 3 * MARGIN) / 2;
+  static final int BAR = 56;
   private static final String BULLET = "• ";
   private static final String CONTINUED = "   ";
-  private static final int MAX_TYPE = 24;
-  private static final int MIN_TYPE = 12;
+  static final int MAX_TYPE = 24;
+  static final int MIN_TYPE = 12;
   private static final Color INK = new Color(0xF1F5F9);
   private static final Color MUTED = new Color(0x94A3B8);
   private static final Color CARD = new Color(0x1E293B);
@@ -175,7 +175,7 @@ public class Poster {
   }
 
   /** The largest type size in which a panel's lines (wrapped, if sentences) fit it. */
-  private static int fitSize(final Graphics2D g, final Content.Panel panel) {
+  static int fitSize(final Graphics2D g, final Content.Panel panel) {
     final String family = panel.code() ? Font.MONOSPACED : Font.SANS_SERIF;
     int size = MAX_TYPE;
     while (size > MIN_TYPE && !fits(g, panel, shown(g, panel, family, size))) {
@@ -185,7 +185,7 @@ public class Poster {
   }
 
   /** The lines a panel shows in a type size: as written for code, wrapped for sentences. */
-  private static List<String> shown(
+  static List<String> shown(
       final Graphics2D g, final Content.Panel panel, final String family, final int size) {
     g.setFont(new Font(family, Font.PLAIN, size));
     final FontMetrics metrics = g.getFontMetrics();
@@ -205,15 +205,14 @@ public class Poster {
         .toList();
   }
 
-  private static boolean fits(
-      final Graphics2D g, final Content.Panel panel, final List<String> shown) {
+  static boolean fits(final Graphics2D g, final Content.Panel panel, final List<String> shown) {
     final FontMetrics metrics = g.getFontMetrics();
     final boolean wide =
         panel.code() && shown.stream().anyMatch(l -> metrics.stringWidth(l) > PANEL_WIDTH - 40);
     return !wide && shown.size() * lineHeight(metrics) <= PANEL_HEIGHT - BAR - 40;
   }
 
-  private static int lineHeight(final FontMetrics metrics) {
+  static int lineHeight(final FontMetrics metrics) {
     return (int) (metrics.getHeight() * 1.15);
   }
 
