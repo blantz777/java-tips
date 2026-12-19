@@ -103,7 +103,7 @@ public class TipWriter {
           + CODE_RULES
           + """
       The program is run for real: it must finish at once, print something deterministic (no time,
-      random numbers, hash codes or object identities), and use no files, network, threads that
+      random numbers, hashCode, identity hash codes or default Object.toString), and use no files, network, threads that
       outlive main, System.exit, System.in or reflection.
       - "after": what it prints: {"label": "Output" (at most %6$d characters), "code": true,
         "lines": 1 to %7$d lines, exactly what the program prints, line for line, nothing added}.
@@ -308,6 +308,11 @@ public class TipWriter {
 
   /** Runs the program of a code-and-output poster and refuses it when it prints something else. */
   private void checkOutput(final Content content) {
+    if (String.join("\n", content.before().lines()).contains("hashCode")) {
+      throw new Refused(
+          "the program uses hashCode, whose values nobody can predict (a record's is not"
+              + " specified): print something else");
+    }
     if (!code.available()) return;
     final CodeCheck.Run run = code.run(content.before().lines(), !content.preview().isBlank());
     run.problem()

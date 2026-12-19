@@ -490,7 +490,7 @@
   {
     "id": "out-record-tostring",
     "title": "What a record prints for free",
-    "point": "toString, equals and hashCode of a record, with no code written.",
+    "point": "toString and equals of a record, with no code written.",
     "area": "java21",
     "level": 1,
     "template": "code-output"

@@ -332,4 +332,16 @@ class TemplatesTest {
           .doesNotContain("\"before\": {\"label\"");
     }
   }
+
+  @Test
+  void aProgramThatPrintsAHashCodeIsRefusedBeforeItIsRun() {
+    final String hashing =
+        "static void main(String[] a) { System.out.println(\\\"x\\\".hashCode()); }";
+    final var chat =
+        new TipWriterTest.Chat(output(hashing, "\"120\""), output(MAIN, "\"hi\", \"5\""), "OK");
+    assertThat(writer(chat).write(OUTPUT, List.of()).content()).isNotNull();
+    assertThat(chat.asked.get(1).userPrompt())
+        .contains("the program uses hashCode, whose values nobody can predict");
+    assertThat(chat.asked.get(0).userPrompt()).contains("hashCode, identity hash codes");
+  }
 }
