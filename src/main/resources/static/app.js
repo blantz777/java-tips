@@ -114,4 +114,31 @@ async function load() {
   }));
 }
 
+async function proposals() {
+  const list = await (await api('proposals')).json();
+  $('proposed').replaceChildren(...list.map((p) => {
+    const li = document.createElement('li');
+    const t = p.topic;
+    li.append(t.title + ' · ' + t.template + ', ' + t.area + ', level ' + t.level + ' — ' + t.point + ' ');
+    for (const [label, path] of [['Accept', 'accept'], ['Reject', 'reject']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.addEventListener('click', async () => { await api('proposals/' + t.id + '/' + path, { method: 'POST' }); proposals(); });
+      li.append(b, ' ');
+    }
+    return li;
+  }));
+}
+
+$('ask').addEventListener('click', async () => {
+  $('ask').disabled = true;
+  $('askStatus').textContent = 'Asking the model…';
+  const r = await api('proposals/ask', { method: 'POST' });
+  $('askStatus').textContent = r.ok ? '' : (await r.json()).error;
+  $('ask').disabled = false;
+  proposals();
+});
+
 load();
+proposals();

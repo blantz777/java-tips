@@ -170,10 +170,10 @@
   {
     "id": "string-methods",
     "title": "The String methods added since Java 11",
-    "point": "isBlank, strip, lines, repeat and formatted replace utility code.",
+    "point": "isBlank, strip, lines, repeat and formatted: one call each, and what it returns.",
     "area": "java11",
     "level": 1,
-    "template": "before-after"
+    "template": "code-output"
   },
   {
     "id": "http-client",

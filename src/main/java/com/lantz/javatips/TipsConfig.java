@@ -30,16 +30,20 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class TipsConfig {
 
+  /** The models, asked through the router's gateway; the writer and the proposer share it. */
   @Bean
-  TipWriter tipWriter(final JavaTipsProperties props, final CodeCheck code) {
-    final OllamaChat chat =
-        new OllamaChat(
-            props.gatewayUrl(),
-            Map.of(
-                props.writeModel(), new OllamaChat.Model(props.writeNumCtx(), props.writeThink()),
-                props.checkModel(), new OllamaChat.Model(props.checkNumCtx(), props.checkThink())),
-            Duration.ofSeconds(props.chatTimeoutSeconds()),
-            new CloudHttp(new ObjectMapper()));
+  OllamaChat tipChat(final JavaTipsProperties props) {
+    return new OllamaChat(
+        props.gatewayUrl(),
+        Map.of(
+            props.writeModel(), new OllamaChat.Model(props.writeNumCtx(), props.writeThink()),
+            props.checkModel(), new OllamaChat.Model(props.checkNumCtx(), props.checkThink())),
+        Duration.ofSeconds(props.chatTimeoutSeconds()),
+        new CloudHttp(new ObjectMapper()));
+  }
+
+  @Bean
+  TipWriter tipWriter(final JavaTipsProperties props, final CodeCheck code, final OllamaChat chat) {
     return new TipWriter(chat, props.writeModel(), props.checkModel(), code);
   }
 

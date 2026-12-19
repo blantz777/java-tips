@@ -59,4 +59,23 @@ class TopicsTest {
   void aMissingPoolIsAnError() {
     assertThatThrownBy(() -> new Topics("nope.json")).isInstanceOf(UncheckedIOException.class);
   }
+
+  @Test
+  void theConstructorTheAppUsesAddsWhatWasAccepted(
+      final @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
+    final Proposals proposals = new Proposals(dir);
+    proposals.add(
+        java.util.List.of(
+            new Proposals.Proposal(
+                new Topic("extra", "Extra", "p.", "core", 1, "flow"),
+                Proposals.State.PROPOSED,
+                "2026-12-19")));
+    final Topics topics = new Topics(proposals);
+    final int size = topics.all().size();
+    assertThat(topics.find("extra")).isEmpty();
+    proposals.answer("extra", Proposals.State.ACCEPTED);
+    assertThat(topics.all()).hasSize(size + 1);
+    assertThat(topics.find("extra")).isPresent();
+    assertThat(new Topics().all()).hasSize(size);
+  }
 }

@@ -20,7 +20,19 @@ comes back. The page is for the home network only: a request that came through t
    writer) or drops the tip for another.
 5. **Post**: copy the picture (`/api/tips/<id>/poster.png`) and the text (`post.txt`); press "I posted it".
 
-All of it is `tips.json` in `java-tips.data-dir`; a poster is drawn on request from its content.
+## Proposed topics
+
+The pool grows when the write model proposes topics (`Proposer`): every Monday at 05:00
+(`java-tips.propose-cron`) and whenever you press "Ask for more topics" on the page. It is given
+every topic that exists or was turned down, and answers six, kept only if they fit the limits
+(title 60, point 130 characters, an area of `core`, `spring` or `javaN`, level 1 to 3, one of the
+five templates) and are not known already. They wait under "Proposed topics" until you accept or
+reject each one; an accepted topic joins the pool (`Topics`), a rejected one is never proposed
+again. No more are asked for while eight wait. They are in `proposals.json`. The model writes them
+from memory, so read each point for facts before accepting. To see what it proposes:
+`JAVA_TIPS_PROPOSE=1 ./gradlew test --rerun --tests '*ProposeLiveTest'`.
+
+All of it is `tips.json` and `proposals.json` in `java-tips.data-dir`; a poster is drawn on request from its content.
 
 ## Templates, and what is not built
 

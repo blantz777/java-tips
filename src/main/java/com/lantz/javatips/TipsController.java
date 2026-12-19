@@ -16,6 +16,7 @@
 package com.lantz.javatips;
 
 import com.lantz.appcommons.HomeNetwork;
+import com.lantz.cloudchat.CloudChatException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
@@ -49,10 +50,46 @@ public class TipsController {
 
   private final TipService service;
   private final Poster poster;
+  private final Proposer proposer;
+  private final Proposals proposals;
 
-  public TipsController(final TipService service, final Poster poster) {
+  public TipsController(
+      final TipService service,
+      final Poster poster,
+      final Proposer proposer,
+      final Proposals proposals) {
     this.service = service;
     this.poster = poster;
+    this.proposer = proposer;
+    this.proposals = proposals;
+  }
+
+  /** The proposed topics that wait for an answer. */
+  @GetMapping("/proposals")
+  public List<Proposals.Proposal> proposals(final HttpServletRequest request) {
+    home(request);
+    return proposals.pending();
+  }
+
+  /** Asks the model for more topics; the answer is the ones it proposed. */
+  @PostMapping("/proposals/ask")
+  public List<Proposals.Proposal> ask(final HttpServletRequest request) {
+    home(request);
+    return proposer.propose();
+  }
+
+  @PostMapping("/proposals/{id}/accept")
+  public Proposals.Proposal acceptTopic(
+      @PathVariable final String id, final HttpServletRequest request) {
+    home(request);
+    return proposals.answer(id, Proposals.State.ACCEPTED);
+  }
+
+  @PostMapping("/proposals/{id}/reject")
+  public Proposals.Proposal rejectTopic(
+      @PathVariable final String id, final HttpServletRequest request) {
+    home(request);
+    return proposals.answer(id, Proposals.State.REJECTED);
   }
 
   /** Today's tip, or 204 when the pool is used up. */
@@ -141,6 +178,11 @@ public class TipsController {
   @ExceptionHandler(IllegalStateException.class)
   ResponseEntity<Map<String, String>> wrongTime(final IllegalStateException e) {
     return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
+  }
+
+  @ExceptionHandler(CloudChatException.class)
+  ResponseEntity<Map<String, String>> modelFailed(final CloudChatException e) {
+    return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of("error", e.getMessage()));
   }
 
   private Content drawn(final String id) {

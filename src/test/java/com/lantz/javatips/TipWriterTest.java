@@ -397,4 +397,31 @@ class TipWriterTest {
                 shaped("h", fine, panelOf(false, "x".repeat(TipWriter.MAX_TEXT_LINE + 1)))))
         .contains("over " + TipWriter.MAX_TEXT_LINE);
   }
+
+  @Test
+  void aPostWithBackslashNInsteadOfLineBreaksAndOddSpacesIsMended() {
+    final String reply =
+        "{\"headline\":\"Java\u202f11\\u0020tips\",\"point\":\"a\u00a0b\u2009c\","
+            + "\"before\":{\"label\":\"B\",\"lines\":[\"print(\\\"x\\\\n\\\");\",\"a\u00a0b\"]},"
+            + "\"after\":{\"label\":\"A\u2011\u2010x\",\"lines\":[\"y\"]},"
+            + "\"verdict\":\"v\\\\nw\",\"post\":\"one\\\\n\\\\ntwo\\\\nthree\u2011four\"}";
+    final Content c = TipWriter.parse(reply);
+    assertThat(c.headline()).isEqualTo("Java 11 tips");
+    assertThat(c.point()).isEqualTo("a b c");
+    assertThat(c.post()).isEqualTo("one\n\ntwo\nthree-four");
+    // A program's own backslash-n is code, not a line break.
+    assertThat(c.before().lines()).containsExactly("print(\"x\\n\");", "a b");
+    assertThat(c.verdict()).isEqualTo("v\\nw");
+    assertThat(c.after().label()).isEqualTo("A--x");
+  }
+
+  @Test
+  void textInsideBoxesIsMendedToo() {
+    final String reply =
+        "{\"headline\":\"h\",\"point\":\"p\",\"verdict\":\"v\",\"post\":\"q\","
+            + "\"items\":[{\"label\":\"A\u202fB\",\"note\":\"n\u2011m\",\"depth\":0}]}";
+    final Content c = TipWriter.parse(reply, Content.FLOW);
+    assertThat(c.items().getFirst().label()).isEqualTo("A B");
+    assertThat(c.items().getFirst().note()).isEqualTo("n-m");
+  }
 }

@@ -42,7 +42,8 @@ class TipsControllerTest {
 
   @BeforeEach
   void setUp() {
-    final Topics topics = new Topics("test-topics.json");
+    final Proposals proposals = new Proposals(dir);
+    final Topics topics = new Topics("test-topics.json", proposals);
     final TipStore store = new TipStore(dir);
     chat = new TipWriterTest.Chat();
     final TipService service =
@@ -53,7 +54,17 @@ class TipsControllerTest {
             new TipWriter(chat, "writer", "checker", new CodeCheck()),
             new DirectExecutorService(),
             Clock.fixed(Instant.parse("2026-12-18T10:00:00Z"), ZoneOffset.UTC));
-    mvc = MockMvcBuilders.standaloneSetup(new TipsController(service, new Poster())).build();
+    final Proposer proposer =
+        new Proposer(
+            chat,
+            "writer",
+            topics,
+            proposals,
+            Clock.fixed(Instant.parse("2026-12-18T10:00:00Z"), ZoneOffset.UTC));
+    mvc =
+        MockMvcBuilders.standaloneSetup(
+                new TipsController(service, new Poster(), proposer, proposals))
+            .build();
   }
 
   private String todayId() throws Exception {
@@ -227,6 +238,18 @@ class TipsControllerTest {
         .andExpect(status().isForbidden());
     mvc.perform(get("/api/tips/x").header("X-Forwarded-For", "203.0.113.5"))
         .andExpect(status().isForbidden());
+    for (final String path :
+        new String[] {
+          "/api/proposals",
+          "/api/proposals/x/accept",
+          "/api/proposals/x/reject",
+          "/api/proposals/ask"
+        }) {
+      (path.endsWith("proposals")
+              ? mvc.perform(get(path).header("X-Forwarded-For", "203.0.113.5"))
+              : mvc.perform(post(path).header("X-Forwarded-For", "203.0.113.5")))
+          .andExpect(status().isForbidden());
+    }
     for (final String action : new String[] {"retry", "veto", "poster-veto", "posted"}) {
       mvc.perform(post("/api/tips/x/" + action).header("X-Forwarded-For", "203.0.113.5"))
           .andExpect(status().isForbidden());
@@ -239,5 +262,39 @@ class TipsControllerTest {
                       return r;
                     }))
         .andExpect(status().is2xxSuccessful());
+  }
+
+  @Test
+  void proposedTopicsAreAskedForAndAnswered() throws Exception {
+    mvc.perform(get("/api/proposals")).andExpect(status().isOk()).andExpect(content().json("[]"));
+    chat.replies.add(
+        "[{\"title\":\"New Idea\",\"point\":\"It helps.\",\"area\":\"core\",\"level\":1,"
+            + "\"template\":\"flow\"},{\"title\":\"Other Idea\",\"point\":\"It too.\","
+            + "\"area\":\"core\",\"level\":2,\"template\":\"flow\"}]");
+    mvc.perform(post("/api/proposals/ask"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].topic.id").value("new-idea"))
+        .andExpect(jsonPath("$[0].state").value("PROPOSED"));
+    mvc.perform(get("/api/proposals")).andExpect(jsonPath("$.length()").value(2));
+    mvc.perform(post("/api/proposals/new-idea/accept"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.state").value("ACCEPTED"));
+    mvc.perform(post("/api/proposals/other-idea/reject"))
+        .andExpect(jsonPath("$.state").value("REJECTED"));
+    mvc.perform(get("/api/proposals")).andExpect(content().json("[]"));
+    mvc.perform(post("/api/proposals/new-idea/reject")).andExpect(status().isConflict());
+    mvc.perform(post("/api/proposals/nope/accept")).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void aModelThatFailsOrAnswersNothingUsefulIsReported() throws Exception {
+    chat.replies.add(new com.lantz.cloudchat.CloudChatException("ollama error: down", null));
+    mvc.perform(post("/api/proposals/ask"))
+        .andExpect(status().isBadGateway())
+        .andExpect(jsonPath("$.error").value("ollama error: down"));
+    chat.replies.add("nothing");
+    mvc.perform(post("/api/proposals/ask"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error").value("the answer was not a JSON array"));
   }
 }

@@ -31,8 +31,20 @@ class DailyTest {
 
   @Test
   void theMorningRunLeavesASuggestionWaitingAndNoSecondOne() {
-    final Topics topics = new Topics("test-topics.json");
+    final Proposals proposals = new Proposals(dir);
+    final Topics topics = new Topics("test-topics.json", proposals);
     final TipStore store = new TipStore(dir);
+    final Proposer proposer =
+        new Proposer(
+            new TipWriterTest.Chat(
+                "[{\"title\":\"Weekly\",\"point\":\"p.\",\"area\":\"core\",\"level\":1,"
+                    + "\"template\":\"flow\"}]",
+                new com.lantz.cloudchat.CloudChatException("ollama error: down", null),
+                "[]"),
+            "writer",
+            topics,
+            proposals,
+            Clock.fixed(Instant.parse("2026-12-18T10:00:00Z"), ZoneOffset.UTC));
     final TipService service =
         new TipService(
             store,
@@ -41,7 +53,12 @@ class DailyTest {
             new TipWriter(new TipWriterTest.Chat(), "writer", "checker", new CodeCheck()),
             new DirectExecutorService(),
             Clock.fixed(Instant.parse("2026-12-18T10:00:00Z"), ZoneOffset.UTC));
-    final Daily daily = new Daily(service);
+    final Daily daily = new Daily(service, proposer);
+    daily.propose();
+    assertThat(proposals.pending()).hasSize(1);
+    daily.propose();
+    daily.propose();
+    assertThat(proposals.pending()).hasSize(1);
     daily.suggest();
     daily.suggest();
     assertThat(store.all()).hasSize(1).first().extracting(Tip::status).isEqualTo(Status.SUGGESTED);
@@ -51,7 +68,7 @@ class DailyTest {
         .all()
         .forEach(
             t -> store.save(Tip.suggested("u-" + t.id(), t, "2026-12-01").with(Status.VETOED)));
-    new Daily(service).suggest();
+    new Daily(service, proposer).suggest();
     assertThat(store.all()).hasSize(topics.all().size() + 1);
   }
 }

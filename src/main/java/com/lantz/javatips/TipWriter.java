@@ -18,6 +18,9 @@ package com.lantz.javatips;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import com.lantz.cloudchat.CloudChatException;
 import com.lantz.cloudchat.CloudChatProvider;
 import com.lantz.cloudchat.CloudChatRequest;
@@ -57,6 +60,8 @@ public class TipWriter {
       Topic: %1$s. The point: %2$s (area: %3$s).
       - "headline": one clear line, at most %4$d characters.
       - "point": the idea in one sentence, at most %5$d characters.
+      - The picture must show everything the headline, point and post name: never name a method,
+        class or feature that the picture does not show.
       """;
 
   private static final String CODE_RULES =
@@ -188,7 +193,8 @@ public class TipWriter {
 
   private static final String CHECK_SYSTEM =
       "You are a careful Java reviewer. Answer OK if everything in the poster is correct;"
-          + " otherwise one short sentence naming each mistake.";
+          + " otherwise one short sentence naming each mistake. A method, class or feature that"
+          + " the headline, point or post names but the panels do not show is a mistake.";
 
   /**
    * What a write came to.
@@ -350,12 +356,46 @@ public class TipWriter {
     if (from < 0 || to < from) throw new Refused("the answer was not a JSON object");
     try {
       final JsonNode node = MAPPER.readTree(reply.substring(from, to + 1));
+      tidy(node);
       final String missing = missing(node, template);
       if (!missing.isEmpty()) throw new Refused("the answer has no " + missing);
       return MAPPER.treeToValue(node, Content.class);
     } catch (final JsonProcessingException | IllegalArgumentException e) {
       throw new Refused("the answer was not the JSON the poster needs", e);
     }
+  }
+
+  /**
+   * Mends what models get wrong in text: the post's line breaks written as a backslash and an n
+   * (code keeps its own), and typographic spaces and hyphens the poster's fonts may lack.
+   */
+  private static void tidy(final JsonNode node) {
+    if (node instanceof ObjectNode object) {
+      object
+          .properties()
+          .forEach(
+              e -> {
+                if (e.getValue().isTextual()) {
+                  String text = e.getValue().asText();
+                  if ("post".equals(e.getKey())) text = text.replace("\\n", "\n");
+                  object.put(e.getKey(), plain(text));
+                } else {
+                  tidy(e.getValue());
+                }
+              });
+    } else if (node instanceof ArrayNode array) {
+      for (int i = 0; i < array.size(); i++) {
+        if (array.get(i).isTextual()) {
+          array.set(i, TextNode.valueOf(plain(array.get(i).asText())));
+        } else {
+          tidy(array.get(i));
+        }
+      }
+    }
+  }
+
+  private static String plain(final String text) {
+    return text.replaceAll("[\u00a0\u2009\u202f]", " ").replaceAll("[\u2010\u2011]", "-");
   }
 
   /** The first thing the poster needs that the reply lacks, or an empty string. */

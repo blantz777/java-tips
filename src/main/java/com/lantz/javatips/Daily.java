@@ -15,6 +15,7 @@
  */
 package com.lantz.javatips;
 
+import com.lantz.cloudchat.CloudChatException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -27,9 +28,11 @@ public class Daily {
   private static final Logger LOG = LoggerFactory.getLogger(Daily.class);
 
   private final TipService service;
+  private final Proposer proposer;
 
-  public Daily(final TipService service) {
+  public Daily(final TipService service, final Proposer proposer) {
     this.service = service;
+    this.proposer = proposer;
   }
 
   @Scheduled(cron = "${java-tips.suggest-cron:0 0 6 * * *}")
@@ -40,5 +43,15 @@ public class Daily {
             .today()
             .map(t -> t.title() + " (" + t.status() + ")")
             .orElse("the pool is used up"));
+  }
+
+  /** Once a week the model proposes topics, unless plenty wait for an answer. */
+  @Scheduled(cron = "${java-tips.propose-cron:0 0 5 * * MON}")
+  void propose() {
+    try {
+      LOG.info("proposed {} topics", proposer.propose().size());
+    } catch (IllegalStateException | CloudChatException e) {
+      LOG.info("no topics proposed: {}", e.getMessage());
+    }
   }
 }
