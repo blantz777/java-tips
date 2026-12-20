@@ -27,6 +27,11 @@ import com.lantz.cloudchat.CloudChatRequest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -141,6 +146,9 @@ public class TipWriter {
           + " \"note\": \"...\", \"depth\": 0}], \"verdict\": \"...\", \"post\": \"...\","
           + " \"preview\": \"\"}";
 
+  /** A check that cannot fail or cannot pass: it proves nothing. */
+  private static final Pattern CONSTANT_CHECK = Pattern.compile("\\bcheck\\(\\s*(true|false)\\s*,");
+
   private static final String REST =
       """
       - "post": the LinkedIn post, at most %11$d characters, plain text, no hashtag spam.
@@ -174,6 +182,15 @@ public class TipWriter {
   static final int MAX_POINT = 150;
   static final int MAX_LABEL = 20;
   static final int MAX_LINES = 12;
+
+  /** Lines of a proof program that are asked for, and accepted. */
+  static final int ASK_PROOF_LINES = 80;
+
+  /** How often a proof is asked for before the poster is refused. */
+  static final int PROOF_ATTEMPTS = 3;
+
+  static final int MAX_PROOF_LINES = 100;
+  static final int MAX_PROOF_LINE = 160;
   static final int MAX_CODE_LINE = 90;
   static final int MAX_TEXT_LINE = 160;
   static final int MAX_VERDICT = 90;
@@ -186,6 +203,16 @@ public class TipWriter {
 
   private static final Logger LOG = LoggerFactory.getLogger(TipWriter.class);
   private static final ObjectMapper MAPPER = new ObjectMapper();
+
+  private static final String PROOF_SYSTEM =
+      "You write short Java programs that test a claim by running the code. Answer with the Java"
+          + " file in one code fence and nothing else.";
+
+  /** What a proof's failing check starts its message with. */
+  private static final String FALSE_CLAIM = "AssertionError: FALSE: ";
+
+  private static final Pattern FENCE =
+      Pattern.compile("```[a-zA-Z]*\\s*\\n(.*?)```", Pattern.DOTALL);
 
   private static final String WRITE_SYSTEM =
       "You write Java tips for developers as a poster. Answer with one JSON object and nothing"
@@ -300,7 +327,136 @@ public class TipWriter {
     if (!verdict.strip().toUpperCase(Locale.ROOT).startsWith("OK")) {
       throw new Refused("a reviewer found: " + verdict.strip());
     }
-    return content;
+    return prove(topic, content);
+  }
+
+  /**
+   * The poster with the program that proves it. A code-and-output poster's program was run already,
+   * so its proof is the program itself in a class. For another poster the model writes the proof in
+   * a second request, kept only if it holds every line of the poster's code, compiles and runs
+   * without a check failing. A check that fails means the poster says something false, and the
+   * poster is refused. Posters without code to run get no proof.
+   */
+  private Content prove(final Topic topic, final Content content) {
+    final boolean none = SPRING.equals(topic.area()) || !code.available();
+    if (none) return content.withProof(List.of());
+    if (Content.CODE_OUTPUT.equals(content.template())) {
+      return content.withProof(CodeCheck.asProgram(content.before().lines()));
+    }
+    final List<Content.Panel> panels =
+        Stream.of(content.before(), content.after()).filter(Content.Panel::code).toList();
+    if (panels.isEmpty()) return content.withProof(List.of());
+    String refused = "";
+    for (int i = 0; i < PROOF_ATTEMPTS; i++) {
+      final String reply =
+          chat.send(
+                  CloudChatRequest.of(
+                          writeModel,
+                          PROOF_SYSTEM,
+                          List.of(),
+                          proofPrompt(content, panels, refused))
+                      .withMaxTokens(4000)
+                      .withTemperature(0.2))
+              .text();
+      final List<String> proof = javaFile(reply);
+      refused = proofProblem(content, panels, proof);
+      if (refused.isEmpty()) return content.withProof(proof);
+      final int claim = refused.indexOf(FALSE_CLAIM);
+      if (claim >= 0) {
+        throw new Refused(
+            "running the poster's code showed that this claim is false, so the poster must say"
+                + " what is true instead: "
+                + refused.substring(claim + FALSE_CLAIM.length()));
+      }
+      LOG.info("{}: proof try {} refused, {}", topic.id(), i + 1, refused);
+    }
+    throw new Refused("no proof program could be written: " + refused);
+  }
+
+  /** What is wrong with a proof program, or an empty string. */
+  private String proofProblem(
+      final Content content, final List<Content.Panel> panels, final List<String> proof) {
+    if (proof.isEmpty()) return "the answer has no Java file in a ```java fence";
+    if (proof.size() > MAX_PROOF_LINES) {
+      return "the file has " + proof.size() + " lines, at most " + MAX_PROOF_LINES;
+    }
+    if (proof.stream().anyMatch(l -> l.length() > MAX_PROOF_LINE)) {
+      return "a line of the file is over " + MAX_PROOF_LINE + " characters";
+    }
+    if (proof.stream().anyMatch(l -> CONSTANT_CHECK.matcher(l).find())) {
+      return "a check tests the constant true or false: test a value the code produced";
+    }
+    final Set<String> held = proof.stream().map(TipWriter::squeezed).collect(Collectors.toSet());
+    for (final Content.Panel panel : panels) {
+      for (final String line : panel.lines()) {
+        if (line.strip().length() > 2 && !held.contains(squeezed(line))) {
+          return "the file does not hold this line of the poster's code unchanged: "
+              + line.strip()
+              + " (every line of the code panels must be in the file, with check lines added"
+              + " between them)";
+        }
+      }
+    }
+    return code.runProgram(proof, !content.preview().isBlank())
+        .problem()
+        .map(p -> "the file failed: " + p)
+        .orElse("");
+  }
+
+  /** A line without its white space, so that its indent and spacing do not matter. */
+  private static String squeezed(final String line) {
+    return line.replaceAll("\\s+", "");
+  }
+
+  /** The Java file in a reply: what a code fence holds, else the whole reply if it is a class. */
+  static List<String> javaFile(final String reply) {
+    final Matcher fence = FENCE.matcher(reply);
+    final String text = fence.find() ? fence.group(1) : reply.contains("class Proof") ? reply : "";
+    final List<String> lines = new ArrayList<>(text.lines().map(String::stripTrailing).toList());
+    while (!lines.isEmpty() && lines.getLast().isBlank()) lines.removeLast();
+    while (!lines.isEmpty() && lines.getFirst().isBlank()) lines.removeFirst();
+    return lines;
+  }
+
+  private static String proofPrompt(
+      final Content content, final List<Content.Panel> panels, final String refused) {
+    final StringBuilder code = new StringBuilder();
+    for (final Content.Panel panel : panels) {
+      code.append("\n").append(panel.label()).append(" (").append(nested(panel)).append("):\n");
+      panel.lines().forEach(l -> code.append(l).append('\n'));
+    }
+    return """
+        A poster for a Java tip says: "%s". %s Its verdict: "%s"
+        These are its code panels, whose lines are members of a class:
+        %s
+        Write a whole Java file that the reader compiles and runs to see that the poster is true.
+        Answer with the file in one ```java fence and nothing else. It has the imports it needs,
+        then "class Proof" (not public) with "public static void main(String[] args)" and, as
+        members of Proof, one "static class" per panel, named as given above, that holds that
+        panel's lines unchanged (same text, comments too; white space may differ). Add lines of
+        your own between them where you need to: right after a poster line whose comment says
+        what a value is or does, a call check(condition, "the claim in words") on that value. Main
+        calls the poster's code on sample data. Proof declares: static void check(boolean ok,
+        String claim) { if (!ok) throw new AssertionError("FALSE: " + claim);
+        System.out.println("ok: " + claim); }
+        Check every claim the code can show, each on a value the code produced; a claim no code
+        can show is left unchecked. Never write check(true, ...) or check(false, ...): to check
+        that something throws, set a boolean in the catch block and check that. If a claim is
+        false, say so by letting its check fail; never change the poster's lines. No public
+        classes, files, network, threads that outlive main or System.exit. At most %d lines.
+        %s"""
+        .formatted(
+            content.headline(),
+            content.point(),
+            content.verdict(),
+            code,
+            ASK_PROOF_LINES,
+            refused.isEmpty() ? "" : "Your last file was refused: " + refused + ".");
+  }
+
+  /** The nested class a panel's lines go into in a proof. */
+  private static String nested(final Content.Panel panel) {
+    return "static class " + panel.label().replaceAll("[^A-Za-z0-9]", "");
   }
 
   private void compile(final Topic topic, final Content content, final Content.Panel panel) {

@@ -99,9 +99,32 @@ class TipsControllerTest {
     mvc.perform(get("/api/tips/" + id + "/post.txt"))
         .andExpect(status().isOk())
         .andExpect(content().string("A short post."));
+    mvc.perform(get("/api/tips/" + id + "/proof.java"))
+        .andExpect(status().isOk())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
+        .andExpect(
+            content()
+                .string(
+                    org.hamcrest.Matchers.startsWith(
+                        "// Proof for the poster \"Prefer List.of to Arrays.asList\".\n"
+                            + "// It runs the poster's example and checks what the poster says"
+                            + " about it.\n// Run it: java <this file>\nimport java.util.*;\n")))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("\nclass Proof {\n")))
+        .andExpect(content().string(org.hamcrest.Matchers.endsWith("}\n")));
     mvc.perform(post("/api/tips/" + id + "/posted"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("POSTED"));
+  }
+
+  @Test
+  void aPosterWithoutCodeHasNoProofToDownload() throws Exception {
+    final String id = todayId();
+    chat.replies.add(Samples.GOOD_JSON.replace("\"code\": true", "\"code\": false"));
+    chat.replies.add("OK");
+    mvc.perform(post("/api/tips/" + id + "/accept")).andExpect(status().isOk());
+    mvc.perform(get("/api/tips/" + id + "/proof.java"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.error").value("tip " + id + " has no proof program"));
   }
 
   @Test
@@ -234,6 +257,8 @@ class TipsControllerTest {
         .andExpect(status().isForbidden());
     mvc.perform(get("/api/tips/x/poster.png").header("X-Forwarded-For", "203.0.113.5"))
         .andExpect(status().isForbidden());
+    mvc.perform(get("/api/tips/x/proof.java").header("X-Forwarded-For", "203.0.113.5"))
+        .andExpect(status().isForbidden());
     mvc.perform(get("/api/tips/x/post.txt").header("X-Forwarded-For", "203.0.113.5"))
         .andExpect(status().isForbidden());
     mvc.perform(get("/api/tips/x").header("X-Forwarded-For", "203.0.113.5"))
@@ -296,5 +321,19 @@ class TipsControllerTest {
     mvc.perform(post("/api/proposals/ask"))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.error").value("the answer was not a JSON array"));
+  }
+
+  @Test
+  void theProofOfAPreviewPosterSaysToRunItWithPreviewsOn() throws Exception {
+    final String id = todayId();
+    chat.replies.add(Samples.GOOD_JSON.replace("\"preview\": \"\"", "\"preview\": \"Java 27\""));
+    chat.replies.add("OK");
+    mvc.perform(post("/api/tips/" + id + "/accept")).andExpect(status().isOk());
+    mvc.perform(get("/api/tips/" + id + "/proof.java"))
+        .andExpect(
+            content()
+                .string(
+                    org.hamcrest.Matchers.containsString(
+                        "// Run it: java --enable-preview --source 27 <this file>\n")));
   }
 }

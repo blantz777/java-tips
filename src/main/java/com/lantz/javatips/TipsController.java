@@ -170,6 +170,27 @@ public class TipsController {
     return drawn(id).post();
   }
 
+  /** A Java file that compiles and runs the poster's example and checks what it claims. */
+  @GetMapping(value = "/tips/{id}/proof.java", produces = MediaType.TEXT_PLAIN_VALUE)
+  public String proof(@PathVariable final String id, final HttpServletRequest request) {
+    home(request);
+    final Content content = drawn(id);
+    if (content.proof().isEmpty()) {
+      throw new NoSuchElementException("tip " + id + " has no proof program");
+    }
+    final String run =
+        content.preview().isBlank()
+            ? "java <this file>"
+            : "java --enable-preview --source 27 <this file>";
+    return "// Proof for the poster \""
+        + content.headline()
+        + "\".\n// It runs the poster's example and checks what the poster says about it.\n// Run it: "
+        + run
+        + "\n"
+        + String.join("\n", content.proof())
+        + "\n";
+  }
+
   @ExceptionHandler(NoSuchElementException.class)
   ResponseEntity<Map<String, String>> missing(final NoSuchElementException e) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));

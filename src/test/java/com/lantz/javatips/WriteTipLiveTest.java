@@ -63,5 +63,6 @@ class WriteTipLiveTest {
     final Path out = Files.createDirectories(Path.of("build/live"));
     Files.write(out.resolve(id + ".png"), poster.png(written.content()));
     Files.writeString(out.resolve(id + ".txt"), written.content().post());
+    Files.write(out.resolve(id + "-proof.java"), written.content().proof());
   }
 }

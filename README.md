@@ -20,6 +20,22 @@ comes back. The page is for the home network only: a request that came through t
    writer) or drops the tip for another.
 5. **Post**: copy the picture (`/api/tips/<id>/poster.png`) and the text (`post.txt`); press "I posted it".
 
+## Proof
+
+Every poster with code to run comes with a Java file that proves it: on the page, "Download proof",
+or `/api/tips/<id>/proof.java`. Run it with `java <file>` (`java --enable-preview --source 27 <file>`
+for a preview tip). After the reviewer accepts a poster, the write model is asked in a second
+request for a whole file, `class Proof` with a `main`, that holds every line of the poster's code
+panels unchanged (white space aside) in a nested class of its own (`Before`, `After`, `Example`) and
+adds `check(condition, "claim")` lines on the real values, for example right after a line whose
+comment says what a value is or does. The app compiles and runs it (`CodeCheck.runProgram`, the
+same sandbox as a code-and-output poster): it is kept only if it compiles, holds the poster's lines
+and runs with every check passing, and a check on the constant `true` or `false` is refused. A
+check that fails means the poster says something false, so the poster is refused and written again
+with the failed claim told to the writer. A code-and-output poster's proof is its own program in a
+class. Posters with no code to run (flow, hierarchy, text panels, Spring) have none. The picture
+and the post text are unchanged by it.
+
 ## Proposed topics
 
 The pool grows when the write model proposes topics (`Proposer`): every Monday at 05:00

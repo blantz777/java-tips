@@ -62,8 +62,24 @@ public class CodeCheck {
       "import java.util.*;\nimport java.util.function.*;\n"
           + "import java.util.stream.*;\nimport java.util.concurrent.*;\nclass Snippet {\n";
 
+  /**
+   * A code-and-output poster's lines as a whole file with a {@code main} method: the imports the
+   * snippets get, then class {@value #PROOF_CLASS} around the lines.
+   */
+  static List<String> asProgram(final List<String> lines) {
+    final List<String> file =
+        new ArrayList<>(HEAD.replace("class Snippet {\n", "").lines().toList());
+    file.add("class " + PROOF_CLASS + " {");
+    file.addAll(lines);
+    file.add("}");
+    return List.copyOf(file);
+  }
+
   /** How long a snippet may run before it is stopped. */
   static final int RUN_SECONDS = 5;
+
+  /** The class of a proof program. */
+  static final String PROOF_CLASS = "Proof";
 
   private static final ExecutorService READERS = Executors.newVirtualThreadPerTaskExecutor();
 
@@ -145,9 +161,31 @@ public class CodeCheck {
    * @param preview whether the code uses a preview feature of Java 27
    */
   public Run run(final List<String> lines, final boolean preview) {
-    if (compiler == null) return new Run("", Optional.of("this runtime has no Java compiler"));
     final String code = String.join("\n", lines);
-    final Matcher forbidden = FORBIDDEN.matcher(code);
+    return execute(HEAD + code + "\n}\n", code, "Snippet", false, preview);
+  }
+
+  /**
+   * Compiles and runs a whole Java file whose class {@value #PROOF_CLASS} has a {@code main}
+   * method, as {@link #run} does, and returns what it prints. A program that throws fails, which is
+   * how a proof says that a claim is false.
+   *
+   * @param lines the file, one line each
+   * @param preview whether the code uses a preview feature of Java 27
+   */
+  public Run runProgram(final List<String> lines, final boolean preview) {
+    final String source = String.join("\n", lines) + "\n";
+    return execute(source, source, PROOF_CLASS, true, preview);
+  }
+
+  private Run execute(
+      final String source,
+      final String scanned,
+      final String main,
+      final boolean program,
+      final boolean preview) {
+    if (compiler == null) return new Run("", Optional.of("this runtime has no Java compiler"));
+    final Matcher forbidden = FORBIDDEN.matcher(scanned);
     if (forbidden.find()) {
       return new Run(
           "",
@@ -156,16 +194,21 @@ public class CodeCheck {
     }
     final Path dir = temp();
     try {
-      final Path source = dir.resolve("Snippet.java");
-      Files.writeString(source, HEAD + code + "\n}\n");
+      final Path file = dir.resolve(main + ".java");
+      Files.writeString(file, source);
       final List<String> javac = new ArrayList<>(List.of("-proc:none", "--release", RELEASE));
       if (preview) javac.add("--enable-preview");
-      javac.addAll(List.of("-d", dir.toString(), source.toString()));
+      javac.addAll(List.of("-d", dir.toString(), file.toString()));
       final ByteArrayOutputStream errors = new ByteArrayOutputStream();
       if (compiler.run(null, null, errors, javac.toArray(String[]::new)) != 0) {
-        return new Run("", Optional.of("the code does not compile"));
+        return new Run(
+            "",
+            Optional.of(
+                program
+                    ? "the proof does not compile: " + firstError(errors, main)
+                    : "the code does not compile"));
       }
-      return start(dir, preview);
+      return start(dir, preview, main, program);
     } catch (final IOException e) {
       throw new UncheckedIOException(e);
     } finally {
@@ -173,11 +216,24 @@ public class CodeCheck {
     }
   }
 
-  private static Run start(final Path dir, final boolean preview) throws IOException {
+  /** The compiler's first error, without the temporary directory it names. */
+  private static String firstError(final ByteArrayOutputStream errors, final String main) {
+    return errors
+        .toString(StandardCharsets.UTF_8)
+        .lines()
+        .filter(l -> l.contains(": error: "))
+        .findFirst()
+        .map(l -> l.substring(l.indexOf(main + ".java")))
+        .orElse("the compiler refused it");
+  }
+
+  private static Run start(
+      final Path dir, final boolean preview, final String main, final boolean program)
+      throws IOException {
     final List<String> command = new ArrayList<>();
     command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
     if (preview) command.add("--enable-preview");
-    command.addAll(List.of("-Xmx64m", "-XX:TieredStopAtLevel=1", "-cp", dir.toString(), "Snippet"));
+    command.addAll(List.of("-Xmx64m", "-XX:TieredStopAtLevel=1", "-cp", dir.toString(), main));
     final ProcessBuilder builder = new ProcessBuilder(command).directory(dir.toFile());
     builder.redirectErrorStream(true);
     builder.environment().clear();
@@ -200,15 +256,28 @@ public class CodeCheck {
       return new Run(
           "",
           Optional.of(
-              "the lines have no main method of their own: do not wrap them in a class declaration"));
+              program
+                  ? "the proof has no main method in class " + PROOF_CLASS
+                  : "the lines have no main method of their own: do not wrap them in a class declaration"));
     }
     if (process.exitValue() != 0) {
-      return new Run(
-          "",
-          Optional.of(
-              "the code failed when run: " + printed.lines().findFirst().orElse("exit code")));
+      return new Run("", Optional.of("the code failed when run: " + failure(printed)));
     }
     return new Run(printed, Optional.empty());
+  }
+
+  /**
+   * The line that says why a run failed: a failed check's, else the exception's, else the first
+   * line of what was printed.
+   */
+  private static String failure(final String printed) {
+    return printed
+        .lines()
+        .filter(l -> l.contains("AssertionError: FALSE: "))
+        .findFirst()
+        .or(() -> printed.lines().filter(l -> l.startsWith("Exception in thread")).findFirst())
+        .or(() -> printed.lines().findFirst())
+        .orElse("exit code");
   }
 
   /** The start of a stream, and the rest drained, so a chatty snippet can't block or fill up. */

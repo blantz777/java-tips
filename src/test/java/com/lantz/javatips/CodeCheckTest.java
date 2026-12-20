@@ -242,6 +242,14 @@ class CodeCheckTest {
   }
 
   @Test
+  void theTemporaryFolderOfAWholeFileRunIsRemovedWhetherItRanOrNot() throws java.io.IOException {
+    final long before = runDirectories();
+    assertThat(check.runProgram(PROOF, false).problem()).isEmpty();
+    assertThat(check.runProgram(List.of("class Proof { int x = ; }"), false).problem()).isPresent();
+    assertThat(runDirectories()).isEqualTo(before);
+  }
+
+  @Test
   void compilingLeavesNoClassFileBehind() {
     final java.nio.file.Path stray = java.nio.file.Path.of("Snippet.class");
     assertThat(check.problem(List.of("static int one() { return 1; }"), false)).isEmpty();
@@ -283,5 +291,121 @@ class CodeCheckTest {
               p.getFileName().toString().startsWith("java-tips-run")
                   && java.nio.file.Files.exists(p.resolve("Snippet.class")));
     }
+  }
+
+  private static final List<String> PROOF =
+      List.of(
+          "import java.util.*;",
+          "class Proof {",
+          "  public static void main(String[] args) {",
+          "    List<String> list = new ArrayList<>(Arrays.asList(\"a\", \"b\"));",
+          "    list.add(\"c\");",
+          "    System.out.println(\"size \" + list.size());",
+          "  }",
+          "}");
+
+  @Test
+  void aWholeFileIsCompiledAndRunAndWhatItPrintsIsReturned() {
+    final CodeCheck.Run run = check.runProgram(PROOF, false);
+    assertThat(run.problem()).isEmpty();
+    assertThat(run.output().strip()).isEqualTo("size 3");
+  }
+
+  @Test
+  void aFileThatDoesNotCompileNamesTheLineAndTheMistake() {
+    final CodeCheck.Run run =
+        check.runProgram(
+            List.of(
+                "class Proof {",
+                "  public static void main(String[] args) { int x = \"no\"; }",
+                "}"),
+            false);
+    assertThat(run.output()).isEmpty();
+    assertThat(run.problem().orElseThrow())
+        .startsWith("the proof does not compile: Proof.java:2: error: ")
+        .doesNotContain("java-tips-run");
+  }
+
+  @Test
+  void aFileWithoutAMainMethodIsReportedAsSuch() {
+    final CodeCheck.Run run = check.runProgram(List.of("class Proof { }"), false);
+    assertThat(run.problem()).hasValue("the proof has no main method in class Proof");
+  }
+
+  @Test
+  void aFailedCheckIsReportedByItsExceptionAndNotByTheOkLinesBeforeIt() {
+    final CodeCheck.Run run =
+        check.runProgram(
+            List.of(
+                "class Proof {",
+                "  public static void main(String[] args) {",
+                "    System.out.println(\"ok: first\");",
+                "    throw new AssertionError(\"FALSE: second\");",
+                "  }",
+                "}"),
+            false);
+    assertThat(run.problem())
+        .hasValue(
+            "the code failed when run: Exception in thread \"main\" java.lang.AssertionError:"
+                + " FALSE: second");
+  }
+
+  @Test
+  void aFileThatTouchesFilesIsNeverRunAndWithoutACompilerNothingIs() {
+    final CodeCheck.Run run =
+        check.runProgram(
+            List.of(
+                "class Proof {", "  public static void main(String[] a) { System.getenv(); }", "}"),
+            false);
+    assertThat(run.problem().orElseThrow()).startsWith("the code uses System.getenv");
+    assertThat(new CodeCheck(null).runProgram(PROOF, false).problem())
+        .hasValue("this runtime has no Java compiler");
+  }
+
+  @Test
+  void aFileThatUsesAPreviewFeatureIsRunWithPreviewsOn() {
+    final List<String> lazy =
+        List.of(
+            "class Proof {",
+            "  static final LazyConstant<String> X = LazyConstant.of(() -> \"lazy\");",
+            "  public static void main(String[] a) { System.out.println(X.get()); }",
+            "}");
+    assertThat(check.runProgram(lazy, false).problem()).isPresent();
+    assertThat(check.runProgram(lazy, true).output().strip()).isEqualTo("lazy");
+  }
+
+  @Test
+  void aCodeAndOutputProgramBecomesAWholeFileThatRuns() {
+    final List<String> file = CodeCheck.asProgram(List.of(PRINTS));
+    assertThat(file).contains("import java.util.*;", "class Proof {", PRINTS, "}");
+    assertThat(file.getLast()).isEqualTo("}");
+    assertThat(check.runProgram(file, false).output().strip())
+        .isEqualTo("hi" + System.lineSeparator() + "5");
+  }
+
+  @Test
+  void aFailureIsReportedByTheFailedCheckThenTheException() {
+    final CodeCheck.Run initializer =
+        check.runProgram(
+            List.of(
+                "class Proof {",
+                "  static { System.out.println(\"before\"); if (true) throw new AssertionError(\"FALSE: x\"); }",
+                "  public static void main(String[] a) { }",
+                "}"),
+            false);
+    assertThat(initializer.problem().orElseThrow()).endsWith("AssertionError: FALSE: x");
+    final CodeCheck.Run plain =
+        check.runProgram(
+            List.of(
+                "class Proof {",
+                "  public static void main(String[] a) {",
+                "    System.out.println(\"before\");",
+                "    throw new IllegalStateException(\"boom\");",
+                "  }",
+                "}"),
+            false);
+    assertThat(plain.problem().orElseThrow())
+        .isEqualTo(
+            "the code failed when run: Exception in thread \"main\" java.lang.IllegalStateException: boom");
   }
 }

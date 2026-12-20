@@ -59,4 +59,39 @@ class ContentTest {
     assertThat(new Content.Item("L", "N", 0).label()).isEqualTo("L");
     assertThat(new Content.Item("L", "N", 0).note()).isEqualTo("N");
   }
+
+  @Test
+  void aProofIsKeptCopiedAndCanBeChangedAndAContentWithoutOneHasNone() throws Exception {
+    final Content c = Samples.content();
+    assertThat(c.proof()).isEmpty();
+    final java.util.List<String> lines =
+        new java.util.ArrayList<>(java.util.List.of("class Proof {", "}"));
+    final Content proved = c.withProof(lines);
+    lines.clear();
+    assertThat(proved.proof()).containsExactly("class Proof {", "}");
+    assertThat(proved.withTemplate(Content.EXPLAINER).proof())
+        .containsExactly("class Proof {", "}");
+    assertThat(proved.withProof(java.util.List.of()).proof()).isEmpty();
+    final ObjectMapper mapper = new ObjectMapper();
+    final String stored = mapper.writeValueAsString(proved);
+    assertThat(mapper.readValue(stored, Content.class).proof())
+        .containsExactly("class Proof {", "}");
+    final String old = stored.replaceAll(",\"proof\":\\[.*?\\]", "");
+    assertThat(old).doesNotContain("proof");
+    assertThat(mapper.readValue(old, Content.class).proof()).isEmpty();
+    assertThat(
+            new Content(
+                    c.headline(),
+                    c.point(),
+                    c.before(),
+                    c.after(),
+                    c.verdict(),
+                    c.post(),
+                    "",
+                    "flow",
+                    java.util.List.of(),
+                    null)
+                .proof())
+        .isEmpty();
+  }
 }

@@ -50,13 +50,44 @@ class TipWriterTest {
       return "test";
     }
 
+    /** The proofs asked for, and the replies to them; a proof not answered is built for them. */
+    final List<CloudChatRequest> proofsAsked = new ArrayList<>();
+
+    final Deque<String> proofReplies = new ArrayDeque<>();
+
     @Override
     public CloudChatResponse send(final CloudChatRequest request) {
+      if (request.system() != null && request.system().startsWith("You write short Java")) {
+        proofsAsked.add(request);
+        return new CloudChatResponse(
+            proofReplies.isEmpty() ? holdingProof(request.userPrompt()) : proofReplies.remove(),
+            "stop");
+      }
       asked.add(request);
       final Object reply = replies.remove();
       if (reply instanceof CloudChatException e) throw e;
       return new CloudChatResponse((String) reply, "stop");
     }
+  }
+
+  /** A proof that holds the panels' lines as the prompt gave them and checks nothing. */
+  static String holdingProof(final String prompt) {
+    final StringBuilder file =
+        new StringBuilder(
+            "import java.util.*;\nimport java.util.function.*;\nimport java.util.stream.*;\n"
+                + "import java.util.concurrent.*;\nclass Proof {\n");
+    final List<String> lines = prompt.lines().toList();
+    for (int i = 0; i < lines.size(); i++) {
+      final java.util.regex.Matcher heading =
+          java.util.regex.Pattern.compile("^.* \\((static class \\w+)\\):$").matcher(lines.get(i));
+      if (!heading.matches()) continue;
+      file.append("  ").append(heading.group(1)).append(" {\n");
+      for (int j = i + 1; j < lines.size() && !lines.get(j).isBlank(); j++) {
+        file.append(lines.get(j)).append('\n');
+      }
+      file.append("  }\n");
+    }
+    return "```java\n" + file + "  public static void main(String[] args) { }\n}\n```";
   }
 
   private static final String OK = "OK";

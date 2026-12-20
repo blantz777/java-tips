@@ -29,6 +29,8 @@ import java.util.List;
  * @param preview blank, or the Java version whose preview feature the tip uses ("Java 25")
  * @param template the kind of poster: before-after, explainer, code-output, flow or hierarchy
  * @param items the boxes of a flow or a hierarchy poster; empty for the others
+ * @param proof a whole Java file, one line each, that runs the poster's code and checks what the
+ *     poster claims about it; empty when there is no code to run
  */
 public record Content(
     String headline,
@@ -39,7 +41,8 @@ public record Content(
     String post,
     String preview,
     String template,
-    List<Item> items) {
+    List<Item> items,
+    List<String> proof) {
 
   /** The template of a tip that compares: a mistake and its fix. */
   public static final String BEFORE_AFTER = "before-after";
@@ -66,9 +69,23 @@ public record Content(
     before = before == null ? new Panel("", false, List.of()) : before;
     after = after == null ? new Panel("", false, List.of()) : after;
     items = items == null ? List.of() : List.copyOf(items);
+    proof = proof == null ? List.of() : List.copyOf(proof);
   }
 
   /** A poster of panels. */
+  public Content(
+      final String headline,
+      final String point,
+      final Panel before,
+      final Panel after,
+      final String verdict,
+      final String post,
+      final String preview,
+      final String template,
+      final List<Item> items) {
+    this(headline, point, before, after, verdict, post, preview, template, items, List.of());
+  }
+
   public Content(
       final String headline,
       final String point,
@@ -95,7 +112,13 @@ public record Content(
 
   /** The same poster, made from a topic of another template. */
   public Content withTemplate(final String other) {
-    return new Content(headline, point, before, after, verdict, post, preview, other, items);
+    return new Content(headline, point, before, after, verdict, post, preview, other, items, proof);
+  }
+
+  /** This poster with another proof program. */
+  public Content withProof(final List<String> lines) {
+    return new Content(
+        headline, point, before, after, verdict, post, preview, template, items, lines);
   }
 
   /** Whether the poster is a diagram of boxes (a flow or a hierarchy) and not two panels. */

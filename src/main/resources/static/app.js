@@ -38,9 +38,14 @@ function link(label, href, name) {
 }
 
 function downloads(tip) {
-  $('downloads').replaceChildren(
+  const links = [
     link('Download image', 'api/tips/' + tip.id + '/poster.png', fileName(tip, 'png')),
-    link('Download text', 'api/tips/' + tip.id + '/post.txt', fileName(tip, 'txt')));
+    link('Download text', 'api/tips/' + tip.id + '/post.txt', fileName(tip, 'txt'))];
+  if (tip.content && tip.content.proof && tip.content.proof.length) {
+    links.push(link('Download proof (run it with java)', 'api/tips/' + tip.id + '/proof.java',
+      fileName(tip, 'java').replace('.java', '-proof.java')));
+  }
+  $('downloads').replaceChildren(...links);
 }
 
 async function view(id) {
