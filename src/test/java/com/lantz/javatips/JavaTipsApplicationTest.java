@@ -24,6 +24,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 
 // The cluster file and the secrets are given here, not by @DynamicPropertySource: the imports of
 // application.properties are resolved before a dynamic property exists, and the test must not read
@@ -45,6 +47,7 @@ class JavaTipsApplicationTest {
   @Autowired private JavaTipsProperties props;
   @Autowired private TipsController controller;
   @Autowired private TipWriter writer;
+  @Autowired private WebApplicationContext context;
 
   @Test
   void startsOnTheDefaultsWithTheModelsOfTheCluster() {
@@ -58,5 +61,17 @@ class JavaTipsApplicationTest {
     assertThat(props.chatTimeoutSeconds()).isEqualTo(300);
     assertThat(controller).isNotNull();
     assertThat(writer).isNotNull();
+  }
+
+  @Test
+  void theFilesOfThePageAreNeverKeptByABrowser() throws Exception {
+    for (final String file : new String[] {"/index.html", "/app.js", "/app.css"}) {
+      MockMvcBuilders.webAppContextSetup(context)
+          .build()
+          .perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(file))
+          .andExpect(
+              org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                  .string("Cache-Control", "no-store"));
+    }
   }
 }
