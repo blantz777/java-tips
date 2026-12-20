@@ -111,6 +111,62 @@ class PosterTest {
     assertThat(read(poster.png(impossible)).getHeight()).isEqualTo(Poster.HEIGHT);
   }
 
+  /** The width of the verdict's bar that its text may fill: the bar less a margin on each side. */
+  private static final int VERDICT_ROOM = Poster.WIDTH - 2 * 48 - 48;
+
+  /** A verdict as wide as the bar allows at the largest type of the verdict (bold, 30). */
+  private static String verdictOfExactlyTheRoom() {
+    final BufferedImage scratch = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+    final Graphics2D g = scratch.createGraphics();
+    g.setRenderingHint(
+        java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+    g.setRenderingHint(
+        java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
+        java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+    final FontMetrics metrics = g.getFontMetrics(new Font(Font.SANS_SERIF, Font.BOLD, 30));
+    g.dispose();
+    final int wide = metrics.stringWidth("m");
+    final int middle = metrics.stringWidth("n");
+    final int narrow = metrics.stringWidth("i");
+    for (int a = 0; a < 100; a++) {
+      for (int b = 0; b < 100; b++) {
+        final int left = VERDICT_ROOM - a * wide - b * middle;
+        if (left < 0 || left % narrow != 0) continue;
+        final String text = "m".repeat(a) + "n".repeat(b) + "i".repeat(left / narrow);
+        if (metrics.stringWidth(text) == VERDICT_ROOM) return text;
+      }
+    }
+    throw new AssertionError("no text is exactly " + VERDICT_ROOM + " wide in this font");
+  }
+
+  /** How far the light verdict text reaches across the verdict's bar. */
+  private static int verdictReach(final BufferedImage image) {
+    int from = Integer.MAX_VALUE;
+    int to = -1;
+    for (int y = 780; y < 780 + 72; y++) {
+      for (int x = 0; x < image.getWidth(); x++) {
+        final int rgb = image.getRGB(x, y);
+        if ((rgb >> 16 & 0xFF) > 0xC0 && (rgb >> 8 & 0xFF) > 0xC0 && (rgb & 0xFF) > 0xC0) {
+          from = Math.min(from, x);
+          to = Math.max(to, x);
+        }
+      }
+    }
+    return to - from + 1;
+  }
+
+  @Test
+  void aVerdictExactlyAsWideAsItsRoomKeepsTheLargestTypeAndOneWiderShrinksIt() throws IOException {
+    final String exact = verdictOfExactlyTheRoom();
+    final Content c = Samples.content();
+    final Content with =
+        new Content(c.headline(), c.point(), c.before(), c.after(), exact, c.post(), "");
+    assertThat(verdictReach(read(poster.png(with)))).isGreaterThan(VERDICT_ROOM - 20);
+    final Content wider =
+        new Content(c.headline(), c.point(), c.before(), c.after(), exact + "i", c.post(), "");
+    assertThat(verdictReach(read(poster.png(wider)))).isLessThan(VERDICT_ROOM - 20);
+  }
+
   private static FontMetrics metrics() {
     final BufferedImage scratch = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
     return scratch.createGraphics().getFontMetrics(new Font(Font.MONOSPACED, Font.PLAIN, 20));

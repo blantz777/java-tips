@@ -102,4 +102,40 @@ class SuggesterTest {
     }
     return levels;
   }
+
+  @Test
+  void theDayAndTheNumberOfTipsSoFarDecideThePick() {
+    used("a1", Status.VETOED, "wrong");
+    used("a2", Status.VETOED, "wrong");
+    assertThat(suggester.next(LocalDate.of(2026, 12, 19))).map(Topic::id).contains("c1");
+    assertThat(suggester.next(LocalDate.of(2026, 12, 20))).map(Topic::id).contains("a4");
+  }
+
+  @Test
+  void vetoesThatDoNotSayBasicDoNotRaiseTheLevel() {
+    used("a1", Status.VETOED, "wrong");
+    used("a2", Status.DROPPED, "dull");
+    assertThat(levels()).contains(1);
+  }
+
+  @Test
+  void tipsThatWereNotVetoedSayNothingWhateverTheirReason() {
+    used("a1", Status.POSTED, "basic");
+    used("a2", Status.DRAWN, "basic");
+    assertThat(levels()).contains(1);
+  }
+
+  @Test
+  void vetoedTipsAloneRaiseTheLevel() {
+    used("a1", Status.VETOED, "basic");
+    used("a2", Status.VETOED, "basic");
+    assertThat(levels()).containsOnly(2, 3);
+  }
+
+  @Test
+  void droppedTipsAloneRaiseTheLevel() {
+    used("a1", Status.DROPPED, "basic");
+    used("a2", Status.DROPPED, "basic");
+    assertThat(levels()).containsOnly(2, 3);
+  }
 }

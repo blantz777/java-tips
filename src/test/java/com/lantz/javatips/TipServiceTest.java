@@ -174,4 +174,15 @@ class TipServiceTest {
     assertThatThrownBy(() -> service.accept("nope")).isInstanceOf(NoSuchElementException.class);
     assertThat(service.recent(0)).isEmpty();
   }
+
+  @Test
+  void aDroppedTipIsNotTheDaysTipEvenWhenNoOtherIsLeft() {
+    Tip tip = service.today().orElseThrow();
+    for (int i = 0; i < 4; i++) tip = service.veto(tip.id(), "").orElseThrow();
+    goodPoster();
+    service.accept(tip.id());
+    tip = service.vetoPoster(tip.id(), "dull", false).orElseThrow();
+    assertThat(service.veto(tip.id(), "")).isEmpty();
+    assertThat(service.today()).isEmpty();
+  }
 }

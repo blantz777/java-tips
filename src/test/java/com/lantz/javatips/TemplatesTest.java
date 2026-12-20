@@ -344,4 +344,28 @@ class TemplatesTest {
         .contains("the program uses hashCode, whose values nobody can predict");
     assertThat(chat.asked.get(0).userPrompt()).contains("hashCode, identity hash codes");
   }
+
+  @Test
+  void theProgramIsRunWithPreviewsOnlyWhenThePosterNamesAPreviewFeature() {
+    final List<Boolean> flags = new java.util.ArrayList<>();
+    final CodeCheck spy =
+        new CodeCheck() {
+          @Override
+          public Run run(final List<String> lines, final boolean preview) {
+            flags.add(preview);
+            return super.run(lines, preview);
+          }
+        };
+    final String plain = output(MAIN, "\"hi\", \"5\"");
+    new TipWriter(new TipWriterTest.Chat(plain, "OK"), "writer", "checker", spy)
+        .write(OUTPUT, List.of());
+    new TipWriter(
+            new TipWriterTest.Chat(
+                plain.replace("\"preview\": \"\"", "\"preview\": \"Java 25\""), "OK"),
+            "writer",
+            "checker",
+            spy)
+        .write(OUTPUT, List.of());
+    assertThat(flags).containsExactly(false, true);
+  }
 }

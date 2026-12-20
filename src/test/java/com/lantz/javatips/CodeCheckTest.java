@@ -408,4 +408,62 @@ class CodeCheckTest {
         .isEqualTo(
             "the code failed when run: Exception in thread \"main\" java.lang.IllegalStateException: boom");
   }
+
+  /** A warning that javac reports before the error of the class after it. */
+  private static final String WARNS = "static void w() { synchronized (Integer.valueOf(1)) { } }";
+
+  @Test
+  void aWarningThatComesBeforeTheErrorIsNotTheProblemEither() {
+    final var problem =
+        check.problem(List.of(WARNS, "}", "class Later { static int d() { return \"x\"; }"), false);
+    assertThat(problem).hasValueSatisfying(p -> assertThat(p).startsWith("line 3: incompatible"));
+  }
+
+  @Test
+  void aWarningThatComesBeforeTheErrorOfAFileIsNotTheFirstErrorEither() {
+    final CodeCheck.Run run =
+        check.runProgram(
+            List.of(
+                "class Proof {",
+                "  " + WARNS,
+                "  public static void main(String[] a) { }",
+                "}",
+                "class Later { static int d() { return \"x\"; } }"),
+            false);
+    assertThat(run.problem().orElseThrow())
+        .startsWith("the proof does not compile: Proof.java:5: error: incompatible");
+  }
+
+  @Test
+  void aFailedCheckPrintedIsTheReasonEvenWhenTheExceptionSaysSomethingElse() {
+    final CodeCheck.Run run =
+        check.runProgram(
+            List.of(
+                "class Proof {",
+                "  public static void main(String[] a) {",
+                "    System.out.println(\"before\");",
+                "    System.out.println(\"java.lang.AssertionError: FALSE: shown\");",
+                "    throw new IllegalStateException(\"boom\");",
+                "  }",
+                "}"),
+            false);
+    assertThat(run.problem())
+        .hasValue("the code failed when run: java.lang.AssertionError: FALSE: shown");
+  }
+
+  @Test
+  void aFailureWithNoExceptionLineIsReportedByWhatWasPrintedFirst() {
+    final CodeCheck.Run run =
+        check.runProgram(
+            List.of(
+                "class Proof {",
+                "  public static void main(String[] a) {",
+                "    Thread.setDefaultUncaughtExceptionHandler(",
+                "        (t, e) -> System.out.println(\"handled \" + e.getMessage()));",
+                "    throw new IllegalStateException(\"boom\");",
+                "  }",
+                "}"),
+            false);
+    assertThat(run.problem()).hasValue("the code failed when run: handled boom");
+  }
 }

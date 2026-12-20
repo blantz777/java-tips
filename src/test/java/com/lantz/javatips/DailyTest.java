@@ -17,6 +17,10 @@ package com.lantz.javatips;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.lantz.appcommons.testing.DirectExecutorService;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -24,6 +28,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 
 class DailyTest {
 
@@ -59,8 +64,17 @@ class DailyTest {
     daily.propose();
     daily.propose();
     assertThat(proposals.pending()).hasSize(1);
+    final Logger log = (Logger) LoggerFactory.getLogger(Daily.class);
+    final ListAppender<ILoggingEvent> logged = new ListAppender<>();
+    logged.start();
+    log.addAppender(logged);
+    log.setLevel(Level.INFO);
     daily.suggest();
     daily.suggest();
+    log.detachAppender(logged);
+    assertThat(logged.list)
+        .extracting(ILoggingEvent::getFormattedMessage)
+        .containsOnly("today's tip: " + store.all().getFirst().title() + " (SUGGESTED)");
     assertThat(store.all()).hasSize(1).first().extracting(Tip::status).isEqualTo(Status.SUGGESTED);
     // With the pool used up the run only says so.
     store.all().forEach(t -> store.save(t.with(Status.POSTED)));

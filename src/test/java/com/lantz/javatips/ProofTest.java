@@ -293,4 +293,28 @@ class ProofTest {
     assertThat(TipWriter.javaFile("no class here")).isEmpty();
     assertThat(TipWriter.javaFile("")).isEmpty();
   }
+
+  @Test
+  void theProofIsRunWithPreviewsOnlyWhenThePosterNamesAPreviewFeature() {
+    final List<Boolean> flags = new ArrayList<>();
+    final CodeCheck spy =
+        new CodeCheck() {
+          @Override
+          public Run runProgram(final List<String> lines, final boolean preview) {
+            flags.add(preview);
+            return super.runProgram(lines, preview);
+          }
+        };
+    final Topic topic = Samples.topic();
+    new TipWriter(new TipWriterTest.Chat(POSTER, OK), "writer", "checker", spy)
+        .write(topic, List.of());
+    new TipWriter(
+            new TipWriterTest.Chat(
+                POSTER.replace("\"preview\": \"\"", "\"preview\": \"Java 25\""), OK),
+            "writer",
+            "checker",
+            spy)
+        .write(topic, List.of());
+    assertThat(flags).containsExactly(false, true);
+  }
 }
