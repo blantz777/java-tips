@@ -280,7 +280,7 @@ class TipWriterTest {
                 + longLine
                 + ")",
             "the code of \"Before\" takes 19 rows on the poster, and 18 fit (a line takes a row for"
-                + " every 60 characters): show less",
+                + " every 66 characters): show less",
             "a line of \"After\" is over 160 characters",
             "the preview is over 12 characters");
     for (int i = 0; i < cases.size(); i++) {
@@ -292,6 +292,44 @@ class TipWriterTest {
           .as(why.get(i))
           .contains("refused: " + why.get(i) + ".");
     }
+  }
+
+  private static Content panels(final int code, final int sentences) {
+    final Content c = Samples.content();
+    return new Content(
+        c.headline(),
+        c.point(),
+        new Content.Panel("Before", true, Collections.nCopies(code, "int a;")),
+        new Content.Panel("After", false, Collections.nCopies(sentences, "Fine.")),
+        c.verdict(),
+        c.post(),
+        "");
+  }
+
+  @Test
+  void panelsThatTogetherNeedTypeTooSmallToReadAreRefused() {
+    // Each panel is within its own limit; together they are refused below the readable size.
+    Content readable = null;
+    Content small = null;
+    for (int code = 1; code <= TipWriter.MAX_ROWS; code++) {
+      for (int sentences = 1; sentences <= TipWriter.MAX_LINES; sentences++) {
+        final Content c = panels(code, sentences);
+        final int size = Poster.typeSize(c.before(), c.after());
+        if (size == Poster.READABLE) readable = c;
+        if (size == Poster.READABLE - 1) small = c;
+      }
+    }
+    assertThat(readable).as("panels set in exactly the readable size").isNotNull();
+    assertThat(small).as("panels set in a size under the readable one").isNotNull();
+    assertThat(TipWriter.shape(readable)).isEmpty();
+    assertThat(TipWriter.shape(small))
+        .isEqualTo(
+            "the two panels together hold too much for the poster: its type would be "
+                + (Poster.READABLE - 1)
+                + " points, and it takes "
+                + Poster.READABLE
+                + " to read: show less in them");
+    assertThat(TipWriter.shape(panels(1, 1))).isEmpty();
   }
 
   @Test

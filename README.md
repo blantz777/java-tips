@@ -20,14 +20,27 @@ comes back. The page is for the home network only: a request that came through t
    streams and concurrency of `java.util`, `java.util.regex`, `java.time`, `java.math`,
    `java.text`, `java.lang.foreign`, `java.lang.invoke`); the prompt names them, and a symbol the
    compiler cannot find is named to the next try. How much code a panel may show is no fixed count
-   of lines but the room on the poster: 18 rows, where a line takes a row for every 60 characters
+   of lines but the room on the poster: 18 rows, where a line takes a row for every 66 characters
    (`TipWriter.MAX_ROWS`, `ROW`); the writer is asked for 3 to 10 lines, up to 16 when the idea
-   needs them. A panel of sentences has at most 12.
+   needs them. A panel of sentences has at most 12. The two panels together must also leave the
+   poster's type at 20 points or more (`Poster.READABLE`), or the poster is refused as too full.
 4. **Accept or veto the poster**: a veto asks for a redraw of the same tip (the reason goes to the
    writer) or drops the tip for another.
    A tip whose writing failed can be tried again or given up for another ("Another tip"); one
    given up does not come back.
 5. **Post**: copy the picture (`/api/tips/<id>/poster.png`) and the text (`post.txt`); press "I posted it".
+
+The poster is a portrait picture, 1200 x 1500 (4:5, the shape LinkedIn shows largest on a phone).
+Its two panels lie one over the other across the full width, so a line of code is seldom broken;
+each is as tall as its lines need and they share what is left over. Both are set in one type size,
+the largest that fits: up to 26 points, and up to 32 when no line of code would be broken by it.
+A flow runs from top to bottom with each step's note beside it, and a hierarchy is an outline, a
+box a row, each child indented under its parent.
+
+The poster is set in the app's own fonts, so it looks the same on every host (a container has only
+the DejaVu fonts): Noto Sans for the words and JetBrains Mono Medium for the code, in
+`src/main/resources/fonts` under the SIL Open Font License (the `OFL-*.txt` files beside them).
+After a change of font, redraw the golden posters (`JAVA_TIPS_GOLDEN=update`, see `PosterGoldenTest`).
 
 ## Proof
 

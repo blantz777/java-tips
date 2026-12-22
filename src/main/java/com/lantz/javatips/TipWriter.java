@@ -203,7 +203,7 @@ public class TipWriter {
   static final int MAX_ROWS = 18;
 
   /** The characters of code that fit a row of a panel. */
-  static final int ROW = 60;
+  static final int ROW = 66;
 
   /** How often a proof is asked for before the poster is refused. */
   static final int PROOF_ATTEMPTS = 3;
@@ -606,6 +606,7 @@ public class TipWriter {
       tooLong("preview", c.preview(), MAX_PREVIEW),
       c.diagram() ? items(c) : panel(c.before()),
       c.diagram() ? "" : panel(c.after()),
+      crowded(c),
     };
     for (final String why : bad) {
       if (!why.isEmpty()) return why;
@@ -646,6 +647,21 @@ public class TipWriter {
       if (i == items.size() - 1 || items.get(i + 1).depth() <= depth) leaves++;
     }
     return leaves > ASK_LEAVES ? "the tree has " + leaves + " leaves, at most " + ASK_LEAVES : "";
+  }
+
+  /**
+   * Says so when the two panels together would be set in a type too small to read. A diagram's
+   * panels are empty, so it is never crowded.
+   */
+  private static String crowded(final Content c) {
+    final int size = Poster.typeSize(c.before(), c.after());
+    return size >= Poster.READABLE
+        ? ""
+        : "the two panels together hold too much for the poster: its type would be "
+            + size
+            + " points, and it takes "
+            + Poster.READABLE
+            + " to read: show less in them";
   }
 
   private static String panel(final Content.Panel p) {

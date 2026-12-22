@@ -50,7 +50,7 @@ public record Content(
   /** The template of a tip that explains a feature: an example and how it works. */
   public static final String EXPLAINER = "explainer";
 
-  /** The template of a tip that shows code and what it prints, side by side. */
+  /** The template of a tip that shows code and, under it, what it prints. */
   public static final String CODE_OUTPUT = "code-output";
 
   /** The template of a tip that shows steps in a row, joined by arrows. */

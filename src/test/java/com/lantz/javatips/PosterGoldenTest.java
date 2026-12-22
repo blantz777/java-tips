@@ -214,6 +214,44 @@ class PosterGoldenTest {
     matches("hierarchy-chain", poster.png(c));
   }
 
+  @Test
+  void aFlowOfSevenStepsHasLowerBoxesAndLabelsOfTwoAndThreeLines() throws IOException {
+    final Content c =
+        diagram(
+            Content.FLOW,
+            new Content.Item("Source", "Where the elements come from.", 0),
+            new Content.Item("A stateless filter step", "Keeps the elements that pass.", 0),
+            new Content.Item(
+                "An intermediate stateless operation mapping each one",
+                "Turns each element into another.",
+                0),
+            new Content.Item("sorted", "Needs every element before it passes any on.", 0),
+            new Content.Item("limit", "Stops the stream early.", 0),
+            new Content.Item("peek", "Looks at each element on its way.", 0),
+            new Content.Item("collect", "The terminal operation: only now does anything run.", 0));
+    matches("flow-seven", poster.png(c));
+  }
+
+  @Test
+  void aHierarchyOfTwelveBoxesHasLowerBoxesAndALabelOfTwoLines() throws IOException {
+    final Content c =
+        diagram(
+            Content.HIERARCHY,
+            new Content.Item("Collection", "", 0),
+            new Content.Item("List", "", 1),
+            new Content.Item("ArrayList", "", 2),
+            new Content.Item("LinkedList", "", 2),
+            new Content.Item("A CopyOnWriteArrayList for many readers", "", 2),
+            new Content.Item("Set", "", 1),
+            new Content.Item("HashSet", "", 2),
+            new Content.Item("LinkedHashSet", "", 3),
+            new Content.Item("TreeSet", "", 2),
+            new Content.Item("Queue", "", 1),
+            new Content.Item("ArrayDeque", "", 2),
+            new Content.Item("PriorityQueue", "", 2));
+    matches("hierarchy-twelve", poster.png(c));
+  }
+
   private static void matches(final String name, final byte[] png) throws IOException {
     final Path file = GOLDEN.resolve(name + ".png");
     if ("update".equals(System.getenv("JAVA_TIPS_GOLDEN"))) {

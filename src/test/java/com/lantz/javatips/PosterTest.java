@@ -16,6 +16,7 @@
 package com.lantz.javatips;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -47,14 +48,18 @@ class PosterTest {
   }
 
   @Test
-  void aPosterIsALandscapePictureWithMoreThanABackground() throws IOException {
+  void aPosterIsAPortraitPictureWithMoreThanABackground() throws IOException {
     final BufferedImage image = read(poster.png(Samples.content()));
     assertThat(image.getWidth()).isEqualTo(Poster.WIDTH);
-    assertThat(image.getHeight()).isEqualTo(Poster.HEIGHT);
+    assertThat(image.getHeight()).isEqualTo(Poster.HEIGHT).isGreaterThan(Poster.WIDTH);
     assertThat(colours(image)).isGreaterThan(20);
-    // The before panel's bar is red, the after panel's green.
+    // The before panel's bar is red, and under that panel the after panel's is green.
     assertThat(image.getRGB(80, 310) & 0xFFFFFF).isEqualTo(0xDC2626);
-    assertThat(image.getRGB(650, 310) & 0xFFFFFF).isEqualTo(0x16A34A);
+    assertThat(image.getRGB(80, secondBar(Samples.content())) & 0xFFFFFF).isEqualTo(0x16A34A);
+    assertThat(image.getRGB(80, secondBar(Samples.content()) - 20) & 0xFFFFFF)
+        .as("between the panels is the background")
+        .isNotEqualTo(0x16A34A)
+        .isNotEqualTo(0x1E293B);
   }
 
   @Test
@@ -92,7 +97,7 @@ class PosterTest {
                 false,
                 java.util.Collections.nCopies(
                     TipWriter.MAX_LINES,
-                    "A sentence that is long enough to be wrapped inside the narrow panel of the poster.")),
+                    "A sentence that is long enough to be wrapped inside the panel of the poster, which is a wide one now, so it goes on for a while.")),
             "v".repeat(TipWriter.MAX_VERDICT),
             c.post(),
             "");
@@ -123,7 +128,7 @@ class PosterTest {
     g.setRenderingHint(
         java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
         java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-    final FontMetrics metrics = g.getFontMetrics(new Font(Font.SANS_SERIF, Font.BOLD, 30));
+    final FontMetrics metrics = g.getFontMetrics(Poster.type(Font.SANS_SERIF, Font.BOLD, 30));
     g.dispose();
     final int wide = metrics.stringWidth("m");
     final int middle = metrics.stringWidth("n");
@@ -143,7 +148,7 @@ class PosterTest {
   private static int verdictReach(final BufferedImage image) {
     int from = Integer.MAX_VALUE;
     int to = -1;
-    for (int y = 780; y < 780 + 72; y++) {
+    for (int y = 1380; y < 1380 + 72; y++) {
       for (int x = 0; x < image.getWidth(); x++) {
         final int rgb = image.getRGB(x, y);
         if ((rgb >> 16 & 0xFF) > 0xC0 && (rgb >> 8 & 0xFF) > 0xC0 && (rgb & 0xFF) > 0xC0) {
@@ -167,9 +172,16 @@ class PosterTest {
     assertThat(verdictReach(read(poster.png(wider)))).isLessThan(VERDICT_ROOM - 20);
   }
 
+  /** A row of pixels inside the bar of a poster's lower panel. */
+  private static int secondBar(final Content c) {
+    final Graphics2D g = graphics();
+    final int size = Poster.stackSize(g, c.before(), c.after());
+    return 300 + Poster.firstHeight(g, c.before(), c.after(), size) + Poster.GAP + 10;
+  }
+
   private static FontMetrics metrics() {
     final BufferedImage scratch = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
-    return scratch.createGraphics().getFontMetrics(new Font(Font.MONOSPACED, Font.PLAIN, 20));
+    return scratch.createGraphics().getFontMetrics(Poster.type(Font.MONOSPACED, Font.PLAIN, 20));
   }
 
   @Test
@@ -180,7 +192,8 @@ class PosterTest {
     final BufferedImage b = read(poster.png(explainer));
     // the label bars are where the panels' accent colours are
     assertThat(b.getRGB(60, 320)).isNotEqualTo(a.getRGB(60, 320));
-    assertThat(b.getRGB(640, 320)).isNotEqualTo(a.getRGB(640, 320));
+    final int lower = secondBar(comparing);
+    assertThat(b.getRGB(640, lower)).isNotEqualTo(a.getRGB(640, lower));
   }
 
   @Test
@@ -212,7 +225,7 @@ class PosterTest {
   void textIsBrokenAtSpacesAndAWordTooWideIsKeptWhole() {
     final BufferedImage scratch = new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB);
     final FontMetrics metrics =
-        scratch.createGraphics().getFontMetrics(new Font(Font.MONOSPACED, Font.PLAIN, 20));
+        scratch.createGraphics().getFontMetrics(Poster.type(Font.MONOSPACED, Font.PLAIN, 20));
     final int width = metrics.stringWidth("aaaa bbbb");
     assertThat(Poster.wrap("aaaa bbbb cccc", metrics, width)).containsExactly("aaaa bbbb", "cccc");
     assertThat(Poster.wrap("  one   two ", metrics, width)).containsExactly("one two");
@@ -226,7 +239,7 @@ class PosterTest {
   }
 
   private static FontMetrics mono(final int size) {
-    return graphics().getFontMetrics(new Font(Font.MONOSPACED, Font.PLAIN, size));
+    return graphics().getFontMetrics(Poster.type(Font.MONOSPACED, Font.PLAIN, size));
   }
 
   private static Content.Panel panel(final boolean code, final List<String> lines) {
@@ -241,63 +254,101 @@ class PosterTest {
         .isGreaterThan(metrics.getHeight());
   }
 
-  @Test
-  void theTypeIsTheLargestThatFitsAndNeverSmallerThanTheLeastAllowed() {
-    final Graphics2D g = graphics();
-    assertThat(Poster.fitSize(g, panel(false, List.of("ok")))).isEqualTo(Poster.MAX_TYPE);
-    final List<String> sentences =
-        Collections.nCopies(
-            8, "A sentence that wraps over more than one line of the narrow panel.");
-    final int crowded = Poster.fitSize(g, panel(false, sentences));
-    assertThat(crowded).isBetween(Poster.MIN_TYPE + 1, Poster.MAX_TYPE - 1);
-    assertThat(Poster.fitSize(g, panel(false, Collections.nCopies(30, "x".repeat(200)))))
-        .isEqualTo(Poster.MIN_TYPE);
-    // Code is set in a monospaced font and sentences in a proportional one: the same words need a
-    // different size in each.
-    final List<String> words = Collections.nCopies(6, "i ".repeat(45));
-    assertThat(Poster.fitSize(g, panel(true, words)))
-        .isNotEqualTo(Poster.fitSize(g, panel(false, words)));
+  /** The most characters of code that fit a panel's width in a type size. */
+  private static int fitting(final int size) {
+    final FontMetrics metrics = mono(size);
+    int chars = 1;
+    while (metrics.stringWidth("x".repeat(chars + 1)) <= Poster.PANEL_WIDTH - 40) chars++;
+    return chars;
   }
 
   @Test
-  void aPanelFitsUpToItsWidthAndItsHeightExactly() {
+  void aPanelNeedsItsBarAndARowForEachLineItShows() {
     final Graphics2D g = graphics();
-    final int width = Poster.PANEL_WIDTH - 40;
+    assertThat(Poster.needs(g, panel(true, List.of("a;", "b;", "c;")), 20))
+        .isEqualTo(Poster.BAR + 40 + 3 * Poster.lineHeight(mono(20)));
+    final FontMetrics text = g.getFontMetrics(Poster.type(Font.SANS_SERIF, Font.PLAIN, 20));
+    assertThat(Poster.needs(g, panel(false, List.of("one", "two")), 20))
+        .isEqualTo(Poster.BAR + 40 + 2 * Poster.lineHeight(text));
+    // A line of code too wide for the panel is broken, and takes a row more.
+    assertThat(Poster.needs(g, panel(true, List.of("x".repeat(fitting(20)) + " y")), 20))
+        .isEqualTo(Poster.BAR + 40 + 2 * Poster.lineHeight(mono(20)));
+  }
+
+  @Test
+  void theTypeIsTheLargestInWhichBothPanelsFitOneOverTheOther() {
+    final Graphics2D g = graphics();
+    final Content.Panel few = panel(false, List.of("ok"));
+    assertThat(Poster.stackSize(g, few, few)).isEqualTo(Poster.BIG_TYPE);
+    assertThat(Poster.typeSize(few, few)).isEqualTo(Poster.BIG_TYPE);
+    final Content.Panel sentences =
+        panel(false, Collections.nCopies(12, "A sentence that takes its room. ".repeat(4)));
+    assertThat(Poster.stackSize(g, sentences, few))
+        .isEqualTo(Poster.stackSize(g, few, sentences))
+        .isEqualTo(Poster.typeSize(sentences, few))
+        .isBetween(Poster.MIN_TYPE + 1, Poster.MAX_TYPE - 1);
+    final Content.Panel hopeless = panel(false, Collections.nCopies(60, "x".repeat(200)));
+    assertThat(Poster.stackSize(g, hopeless, few)).isEqualTo(Poster.MIN_TYPE);
+  }
+
+  @Test
+  void theTwoPanelsFitUpToTheHeightExactly() {
+    final Graphics2D g = graphics();
+    final int room = Poster.PANEL_HEIGHT - Poster.GAP - 2 * (Poster.BAR + 40);
     int size = 0;
-    int chars = 0;
-    for (int s = 8; s < 60 && size == 0; s++) {
-      g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, s));
-      for (int n = 1; n < 150 && size == 0; n++) {
-        if (g.getFontMetrics().stringWidth("x".repeat(n)) == width) {
-          size = s;
-          chars = n;
-        }
+    int rows = 0;
+    for (int s = Poster.MIN_TYPE + 1; s < Poster.BIG_TYPE && size == 0; s++) {
+      final int height =
+          Poster.lineHeight(g.getFontMetrics(Poster.type(Font.SANS_SERIF, Font.PLAIN, s)));
+      if (room % height == 0) {
+        size = s;
+        rows = room / height;
       }
     }
-    assertThat(size).as("a monospaced size with a line exactly the panel's width").isPositive();
-    g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, size));
-    assertThat(Poster.fits(g, panel(true, List.of("x".repeat(chars))), List.of("x".repeat(chars))))
-        .isTrue();
-    assertThat(
-            Poster.fits(
-                g, panel(true, List.of("x".repeat(chars + 1))), List.of("x".repeat(chars + 1))))
-        .isFalse();
-    // Sentences are wrapped, so a wide line of one is never "too wide".
-    assertThat(Poster.fits(g, panel(false, List.of("x")), List.of("x".repeat(chars + 20))))
-        .isTrue();
+    assertThat(size).as("a size whose lines fill the two panels exactly").isPositive();
+    final Content.Panel one = panel(false, List.of("x"));
+    assertThat(Poster.stackSize(g, one, panel(false, Collections.nCopies(rows - 1, "x"))))
+        .isEqualTo(size);
+    assertThat(Poster.stackSize(g, one, panel(false, Collections.nCopies(rows, "x"))))
+        .isLessThan(size);
+  }
 
-    final int room = Poster.PANEL_HEIGHT - Poster.BAR - 40;
-    int lines = 0;
-    for (int s = 8; s < 120 && lines == 0; s++) {
-      g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, s));
-      final int height = Poster.lineHeight(g.getFontMetrics());
-      if (room % height == 0 && room / height <= 12) lines = room / height;
-    }
-    assertThat(lines).as("a size whose lines fill the panel's height exactly").isPositive();
-    assertThat(Poster.fits(g, panel(false, List.of("x")), Collections.nCopies(lines, "x")))
-        .isTrue();
-    assertThat(Poster.fits(g, panel(false, List.of("x")), Collections.nCopies(lines + 1, "x")))
+  @Test
+  void typeLargerThanTheUsualIsOnlyForCodeThatStaysWhole() {
+    final Graphics2D g = graphics();
+    final String wide = "x".repeat(fitting(Poster.MAX_TYPE));
+    final Content.Panel few = panel(false, List.of("ok"));
+    // The largest type in which that line is still whole: a size or two over the usual.
+    int whole = Poster.MAX_TYPE;
+    while (fitting(whole + 1) >= wide.length()) whole++;
+    assertThat(whole).isLessThan(Poster.BIG_TYPE);
+    assertThat(Poster.wraps(g, panel(true, List.of(wide)), whole)).isFalse();
+    assertThat(Poster.wraps(g, panel(true, List.of(wide)), whole + 1)).isTrue();
+    // Sentences are always wrapped, so they never hold the type back.
+    assertThat(Poster.wraps(g, panel(false, List.of(wide + " " + wide)), Poster.BIG_TYPE))
         .isFalse();
+    assertThat(Poster.stackSize(g, panel(true, List.of(wide)), few)).isEqualTo(whole);
+    assertThat(Poster.stackSize(g, few, panel(true, List.of(wide)))).isEqualTo(whole);
+    assertThat(Poster.stackSize(g, panel(true, List.of("int a = 1;")), few))
+        .isEqualTo(Poster.BIG_TYPE);
+    // Below the usual size a broken line is accepted: the type only follows the height.
+    final Content.Panel wider = panel(true, List.of(wide + " " + wide));
+    assertThat(Poster.wraps(g, wider, Poster.MAX_TYPE)).isTrue();
+    assertThat(Poster.stackSize(g, wider, few)).isEqualTo(Poster.MAX_TYPE);
+  }
+
+  @Test
+  void theUpperPanelTakesWhatItNeedsAndHalfOfWhatIsLeftOver() {
+    final Graphics2D g = graphics();
+    final Content.Panel a = panel(true, List.of("a;", "b;"));
+    final Content.Panel b = panel(false, List.of("one"));
+    final int spare =
+        Poster.PANEL_HEIGHT - Poster.GAP - Poster.needs(g, a, 20) - Poster.needs(g, b, 20);
+    assertThat(spare).isPositive();
+    assertThat(Poster.firstHeight(g, a, b, 20)).isEqualTo(Poster.needs(g, a, 20) + spare / 2);
+    // Panels that do not fit get no less than they need.
+    final Content.Panel hopeless = panel(true, Collections.nCopies(80, "x;"));
+    assertThat(Poster.firstHeight(g, hopeless, b, 20)).isEqualTo(Poster.needs(g, hopeless, 20));
   }
 
   @Test
@@ -306,7 +357,7 @@ class PosterTest {
     assertThat(Poster.shown(g, panel(true, List.of("  a;", "b;")), Font.MONOSPACED, 17))
         .containsExactly("  a;", "b;");
     assertThat(g.getFont().getFamily())
-        .isEqualTo(new Font(Font.MONOSPACED, Font.PLAIN, 17).getFamily());
+        .isEqualTo(Poster.type(Font.MONOSPACED, Font.PLAIN, 17).getFamily());
     assertThat(g.getFont().getSize()).isEqualTo(17);
     assertThat(Poster.shown(g, panel(false, List.of("one two")), Font.SANS_SERIF, 20))
         .containsExactly("• one two");
@@ -350,7 +401,7 @@ class PosterTest {
       final int size,
       final int width,
       final int height) {
-    g.setFont(new Font(Font.SANS_SERIF, style, size));
+    g.setFont(Poster.type(Font.SANS_SERIF, style, size));
     final FontMetrics m = g.getFontMetrics();
     final List<String> lines = Poster.wrap(text, m, width);
     return lines.stream().noneMatch(l -> m.stringWidth(l) > width)
@@ -378,7 +429,7 @@ class PosterTest {
   @Test
   void aWordExactlyAsWideAsTheBoxStillFitsAndTheHeightIsInclusive() {
     final Graphics2D g = graphics();
-    g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 20));
+    g.setFont(Poster.type(Font.SANS_SERIF, Font.BOLD, 20));
     final FontMetrics m = g.getFontMetrics();
     final int wide = m.stringWidth("Throwable");
     assertThat(Poster.textSize(g, "Throwable", Font.BOLD, wide, m.getHeight(), 20)).isEqualTo(20);
@@ -386,5 +437,29 @@ class PosterTest {
         .isLessThan(20);
     assertThat(Poster.textSize(g, "Throwable", Font.BOLD, wide, m.getHeight() - 1, 20))
         .isLessThan(20);
+  }
+
+  @Test
+  void thePosterSetsItsOwnFacesSoEveryHostDrawsItTheSame() {
+    assertThat(Poster.type(Font.SANS_SERIF, Font.PLAIN, 20).getFontName())
+        .isEqualTo("Noto Sans Regular");
+    assertThat(Poster.type(Font.SANS_SERIF, Font.BOLD, 20).getFontName())
+        .isEqualTo("Noto Sans Bold");
+    assertThat(Poster.type(Font.MONOSPACED, Font.PLAIN, 20).getFontName())
+        .isEqualTo("JetBrains Mono Medium");
+    assertThat(Poster.type(Font.MONOSPACED, Font.BOLD, 20).getFontName())
+        .isEqualTo("JetBrains Mono Medium");
+    assertThat(Poster.type(Font.SANS_SERIF, Font.BOLD, 31).getSize()).isEqualTo(31);
+  }
+
+  @Test
+  void aFontFileThatIsMissingOrIsNoFontIsSaidPlainly() {
+    assertThat(Poster.face("NotoSans-Bold.ttf").getFontName()).isEqualTo("Noto Sans Bold");
+    assertThatThrownBy(() -> Poster.face("none.ttf"))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("no font none.ttf");
+    assertThatThrownBy(() -> Poster.face("OFL-NotoSans.txt"))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("font OFL-NotoSans.txt cannot be read");
   }
 }
