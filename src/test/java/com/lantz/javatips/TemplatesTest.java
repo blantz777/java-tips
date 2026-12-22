@@ -294,7 +294,7 @@ class TemplatesTest {
             TipWriter.shape(flow(Content.FLOW, box("A", "", 0), box("B", "", 0), box("C", "", 0))))
         .isEmpty();
     assertThat(TipWriter.shape(new Content("H", "P", null, null, "V", "X", "")))
-        .contains("has 0 lines");
+        .contains("has no lines");
   }
 
   @Test
@@ -316,7 +316,8 @@ class TemplatesTest {
     for (final String template :
         List.of(Content.BEFORE_AFTER, Content.EXPLAINER, Content.CODE_OUTPUT)) {
       final var chat =
-          new TipWriterTest.Chat(Collections.nCopies(8, output(MAIN, "\"hi\", \"5\"")).toArray());
+          new TipWriterTest.Chat(
+              Collections.nCopies(2 * TipWriter.ATTEMPTS, output(MAIN, "\"hi\", \"5\"")).toArray());
       writer(chat).write(new Topic("x", "X", "P.", "core", 1, template), List.of());
       assertThat(chat.asked.get(0).userPrompt())
           .as(template)
@@ -324,7 +325,9 @@ class TemplatesTest {
           .doesNotContain("\"items\": [{");
     }
     for (final Topic topic : List.of(FLOW, TREE)) {
-      final var chat = new TipWriterTest.Chat(Collections.nCopies(8, THREE_STEPS).toArray());
+      final var chat =
+          new TipWriterTest.Chat(
+              Collections.nCopies(2 * TipWriter.ATTEMPTS, THREE_STEPS).toArray());
       writer(chat).write(topic, List.of());
       assertThat(chat.asked.get(0).userPrompt())
           .as(topic.template())

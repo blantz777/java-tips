@@ -20,14 +20,17 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Method;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -36,6 +39,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.FileObject;
@@ -58,17 +63,50 @@ public class CodeCheck {
   /** The Java release the code is compiled for. */
   static final String RELEASE = "27";
 
+  /**
+   * The packages a poster's code may use without naming them: none of them holds what a snippet
+   * that is run must not touch (files, the network, reflection), and no two share a type's name.
+   */
+  static final List<String> IMPORTS =
+      List.of(
+          "java.util",
+          "java.util.function",
+          "java.util.stream",
+          "java.util.concurrent",
+          "java.util.concurrent.atomic",
+          "java.util.concurrent.locks",
+          "java.util.regex",
+          "java.time",
+          "java.time.format",
+          "java.math",
+          "java.text",
+          "java.lang.foreign",
+          "java.lang.invoke");
+
+  private static final String CLASS_LINE = "class Snippet {\n";
+
   private static final String HEAD =
-      "import java.util.*;\nimport java.util.function.*;\n"
-          + "import java.util.stream.*;\nimport java.util.concurrent.*;\nclass Snippet {\n";
+      IMPORTS.stream().map(i -> "import " + i + ".*;\n").collect(Collectors.joining()) + CLASS_LINE;
+
+  /** The line of a compiler's message that names what it could not find. */
+  private static final String SYMBOL = "symbol:";
+
+  /** The line of a compiler's message that names where it looked for it. */
+  private static final String LOCATION = "location:";
+
+  /** How a compiler's message ends the line of a method whose parameters did not fit. */
+  private static final String NOT_APPLICABLE = " is not applicable";
+
+  /** The methods every object has, which say nothing about a type. */
+  private static final Set<String> OF_OBJECT =
+      Arrays.stream(Object.class.getMethods()).map(Method::getName).collect(Collectors.toSet());
 
   /**
    * A code-and-output poster's lines as a whole file with a {@code main} method: the imports the
    * snippets get, then class {@value #PROOF_CLASS} around the lines.
    */
   static List<String> asProgram(final List<String> lines) {
-    final List<String> file =
-        new ArrayList<>(HEAD.replace("class Snippet {\n", "").lines().toList());
+    final List<String> file = new ArrayList<>(HEAD.replace(CLASS_LINE, "").lines().toList());
     file.add("class " + PROOF_CLASS + " {");
     file.addAll(lines);
     file.add("}");
@@ -147,8 +185,81 @@ public class CodeCheck {
                 "line "
                     + (d.getLineNumber() - HEAD.lines().count())
                     + ": "
-                    + d.getMessage(null).lines().findFirst().orElse(""))
+                    + said(d.getMessage(null)))
         .or(() -> Optional.of("the code does not compile"));
+  }
+
+  /**
+   * A compiler's message in one line: its first line and, when it could not find a symbol, which
+   * one and where it looked ("cannot find symbol: method globalArena() in interface
+   * MemorySegment"), with the methods that type does have, so a writer who remembers an API wrongly
+   * is told the real one.
+   */
+  static String said(final String message) {
+    final String first = message.lines().findFirst().orElse("");
+    final Optional<String> symbol = part(message, SYMBOL);
+    if (symbol.isEmpty()) return first + candidates(message);
+    return first
+        + ": "
+        + symbol.get()
+        + part(message, LOCATION).map(l -> " in " + l + methods(l)).orElse("");
+  }
+
+  /**
+   * The methods a compiler's message says were there to call but did not fit the arguments ("no
+   * suitable method found"), or nothing.
+   */
+  private static String candidates(final String message) {
+    final List<String> there =
+        message
+            .lines()
+            .map(String::strip)
+            .filter(l -> l.endsWith(NOT_APPLICABLE))
+            .map(l -> l.substring(0, l.length() - NOT_APPLICABLE.length()))
+            .toList();
+    return there.isEmpty() ? "" : " (there is: " + String.join("; ", there) + ")";
+  }
+
+  /** What follows a label on a line of a compiler's message. */
+  private static Optional<String> part(final String message, final String label) {
+    return message
+        .lines()
+        .map(String::strip)
+        .filter(l -> l.startsWith(label))
+        .findFirst()
+        .map(l -> l.substring(label.length()).strip());
+  }
+
+  /**
+   * The methods of the type a location ends with ("interface MemorySegment", "variable x of type
+   * Linker"), if it is a type of the imported packages or of java.lang; else nothing.
+   */
+  static String methods(final String location) {
+    final String type = location.replaceAll("<.*", "").replaceAll(".*\\s", "");
+    final String simple = type.substring(type.lastIndexOf('.') + 1);
+    // The compiler names a type in full ("java.lang.foreign.MemorySegment") or by its own name.
+    return Stream.concat(
+            Stream.of(type),
+            Stream.concat(IMPORTS.stream(), Stream.of("java.lang")).map(p -> p + "." + type))
+        .flatMap(n -> found(n).stream())
+        .findFirst()
+        .map(
+            c ->
+                Arrays.stream(c.getMethods())
+                    .map(Method::getName)
+                    .filter(n -> !OF_OBJECT.contains(n))
+                    .distinct()
+                    .sorted()
+                    .collect(Collectors.joining(", ", " (" + simple + " has: ", ")")))
+        .orElse("");
+  }
+
+  private static Optional<Class<?>> found(final String name) {
+    try {
+      return Optional.of(Class.forName(name));
+    } catch (final ClassNotFoundException | LinkageError e) {
+      return Optional.empty();
+    }
   }
 
   /**

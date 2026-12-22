@@ -87,7 +87,8 @@ class ProofTest {
     assertThat(chat.proofsAsked.getFirst().model()).isEqualTo("writer");
     assertThat(chat.proofsAsked.getFirst().userPrompt())
         .contains("\"H\"", "\"V\"", "Before (static class Before):\n" + CODE + "\n")
-        .contains("At most " + TipWriter.ASK_PROOF_LINES + " lines.")
+        .contains("long as it needs to be.")
+        .doesNotContain("At most")
         .doesNotContain("was refused");
   }
 
@@ -149,38 +150,15 @@ class ProofTest {
   }
 
   @Test
-  void aLongOrLongLinedProofIsAskedForAgainButTheLimitsThemselvesAreAllowed() {
-    final List<String> atLimit = new ArrayList<>();
-    atLimit.add("class Proof {");
-    atLimit.add("  static class Before {");
-    atLimit.add("    " + CODE);
-    atLimit.add("  }");
-    atLimit.add("  public static void main(String[] args) { }");
-    while (atLimit.size() < TipWriter.MAX_PROOF_LINES - 1) atLimit.add("");
-    atLimit.add("}");
-    assertThat(atLimit).hasSize(TipWriter.MAX_PROOF_LINES);
-    final List<String> over = new ArrayList<>(atLimit);
-    over.add(over.size() - 1, "");
-    final String wide = "//" + "w".repeat(TipWriter.MAX_PROOF_LINE - 2);
-    final String atWidth = proofWith(wide);
-    final String tooWide = proofWith(wide + "w");
-    final TipWriterTest.Chat chat =
-        chat(
-            file(over.toArray(String[]::new)),
-            tooWide,
-            file(atLimit.toArray(String[]::new)),
-            atWidth);
-    assertThat(write(chat).content()).isNotNull();
-    assertThat(chat.proofsAsked.get(1).userPrompt())
-        .contains("the file has 101 lines, at most " + TipWriter.MAX_PROOF_LINES);
-    assertThat(chat.proofsAsked.get(2).userPrompt())
-        .contains("a line of the file is over " + TipWriter.MAX_PROOF_LINE);
-    final TipWriterTest.Chat again = chat(file(atLimit.toArray(String[]::new)));
-    assertThat(write(again).content()).isNotNull();
-    assertThat(again.proofsAsked).hasSize(1);
-    final TipWriterTest.Chat widest = chat(atWidth);
-    assertThat(write(widest).content()).isNotNull();
-    assertThat(widest.proofsAsked).hasSize(1);
+  void aProofHasNoLimitOfSizeAndItsReplyNone() {
+    final List<String> middle = new ArrayList<>(java.util.Collections.nCopies(500, ""));
+    middle.add("//" + "w".repeat(1000));
+    final TipWriterTest.Chat chat = chat(proofWith(middle.toArray(String[]::new)));
+    final Content content = write(chat).content();
+    assertThat(content).isNotNull();
+    assertThat(content.proof()).hasSizeGreaterThan(500);
+    assertThat(chat.proofsAsked).hasSize(1);
+    assertThat(chat.proofsAsked.getFirst().maxTokens()).isNull();
   }
 
   @Test

@@ -52,6 +52,97 @@ class CodeCheckTest {
   }
 
   @Test
+  void aSymbolThatIsNotFoundIsNamed() {
+    final var problem =
+        check.problem(
+            List.of("static int one() { return 1; }", "static Path two() { return null; }"), false);
+    assertThat(problem).hasValue("line 2: cannot find symbol: class Path in class Snippet");
+    assertThat(CodeCheck.said("only this")).isEqualTo("only this");
+    assertThat(CodeCheck.said("")).isEmpty();
+    assertThat(CodeCheck.said("not found\n  symbol:   variable x\n  symbol: class Y"))
+        .isEqualTo("not found: variable x");
+    assertThat(CodeCheck.said("a\n  the symbol: b")).isEqualTo("a");
+    assertThat(CodeCheck.said("a\n  location: class Arena")).isEqualTo("a");
+  }
+
+  @Test
+  void aMethodThatATypeDoesNotHaveIsAnsweredWithTheOnesItHas() {
+    final var problem =
+        check.problem(
+            List.of(
+                "static final Arena ALL = MemorySegment.globalArena();",
+                "static int one() { return 1; }"),
+            false);
+    assertThat(problem)
+        .hasValueSatisfying(
+            p ->
+                assertThat(p)
+                    .startsWith(
+                        "line 1: cannot find symbol: method globalArena() in interface"
+                            + " java.lang.foreign.MemorySegment (MemorySegment has: ")
+                    .contains(", asSlice, ", ", ofArray, ")
+                    .doesNotContain("getClass", "hashCode", "equals", "asSlice, asSlice")
+                    .endsWith(")"));
+    assertThat(CodeCheck.methods("variable linker of type Linker"))
+        .isEqualTo(
+            " (Linker has: canonicalLayouts, defaultLookup, downcallHandle, nativeLinker,"
+                + " upcallStub)");
+    assertThat(CodeCheck.methods("class Optional<T>"))
+        .startsWith(" (Optional has: empty, filter, flatMap, get, ifPresent,");
+    assertThat(CodeCheck.methods("class String")).contains("(String has: ", ", strip, ");
+    assertThat(CodeCheck.methods("interface java.util.function.Supplier<T>"))
+        .isEqualTo(" (Supplier has: get)");
+    assertThat(CodeCheck.methods("class Snippet")).isEmpty();
+    assertThat(CodeCheck.methods("class Snippet.Inner")).isEmpty();
+  }
+
+  @Test
+  void codeOfTheImportedPackagesCompilesWithoutNamingThem() {
+    assertThat(
+            check.problem(
+                List.of(
+                    "static long length(String s) throws Throwable {",
+                    "  Linker linker = Linker.nativeLinker();",
+                    "  MethodHandle strlen = linker.downcallHandle(",
+                    "      linker.defaultLookup().find(\"strlen\").orElseThrow(),",
+                    "      FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));",
+                    "  try (Arena arena = Arena.ofConfined()) {",
+                    "    return (long) strlen.invokeExact(arena.allocateFrom(s));",
+                    "  }",
+                    "}",
+                    "static final AtomicInteger COUNT = new AtomicInteger();",
+                    "static final Lock LOCK = new ReentrantLock();",
+                    "static final Pattern WORD = Pattern.compile(\"\\\\w+\");",
+                    "static final Duration WAIT = Duration.ofSeconds(1);",
+                    "static final DateTimeFormatter DAY = DateTimeFormatter.ISO_DATE;",
+                    "static final BigDecimal PRICE = new BigDecimal(\"1.10\");",
+                    "static final NumberFormat MONEY = NumberFormat.getInstance(Locale.ROOT);",
+                    "static final List<Date> DATES = List.of();",
+                    "static final Map<String, Optional<Function<String, Stream<Future<Year>>>>> M = Map.of();"),
+                false))
+        .isEmpty();
+    assertThat(CodeCheck.asProgram(List.of("int x;")))
+        .hasSize(CodeCheck.IMPORTS.size() + 3)
+        .startsWith("import java.util.*;")
+        .contains("import java.lang.invoke.*;", "class Proof {")
+        .endsWith("}");
+  }
+
+  @Test
+  void aCallThatFitsNoMethodIsAnsweredWithTheMethodsThereAre() {
+    final var problem =
+        check.problem(
+            List.of("static final SymbolLookup C = SymbolLookup.libraryLookup(\"c\");"), false);
+    assertThat(problem)
+        .hasValue(
+            "line 1: no suitable method found for libraryLookup(java.lang.String) (there is: method"
+                + " java.lang.foreign.SymbolLookup.libraryLookup(java.lang.String,java.lang.foreign.Arena);"
+                + " method java.lang.foreign.SymbolLookup.libraryLookup(java.nio.file.Path,java.lang.foreign.Arena))");
+    assertThat(CodeCheck.said("a\n  method b is not applicable\n  it is not applicable here"))
+        .isEqualTo("a (there is: method b)");
+  }
+
+  @Test
   void aWarningBeforeTheErrorIsNotTheProblem() {
     final var problem =
         check.problem(

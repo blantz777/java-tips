@@ -204,15 +204,22 @@ class TipWriterTest {
 
   @Test
   void aReplyThatIsNotThePosterIsRefusedAndAskedAgain() {
-    final Chat chat = new Chat("no json here", "{ not json }", "{\"headline\": 3}", GOOD, OK);
-    // Three tries, all refused: the fourth reply is not read. The third has no point.
+    final Chat chat =
+        new Chat("no json here", "{ not json }", "x", "y", "{\"headline\": 3}", GOOD, OK);
+    // Five tries, all refused: the sixth reply is not read. The fifth has no point.
     final TipWriter.Written written = writer(chat).write(Samples.topic(), List.of());
     assertThat(written.content()).isNull();
     assertThat(written.problem())
         .isEqualTo("no try passed its checks; the last was refused: the answer has no point");
-    assertThat(chat.asked).hasSize(3);
+    assertThat(chat.asked).hasSize(TipWriter.ATTEMPTS).hasSize(5);
+    assertThat(chat.asked.get(0).userPrompt()).doesNotContain("refused");
     assertThat(chat.asked.get(1).userPrompt())
-        .contains("refused: the answer was not a JSON object.");
+        .contains("An earlier try was refused: the answer was not a JSON object.\n");
+    // Every refusal so far is told, in order, not the last alone.
+    assertThat(chat.asked.get(2).userPrompt())
+        .contains(
+            "refused: the answer was not a JSON object; then: the answer was not the JSON the"
+                + " poster needs.\n");
   }
 
   @Test
@@ -220,10 +227,11 @@ class TipWriterTest {
     final String noHeadline = GOOD.replace("\"headline\": \"H\", ", "");
     final String noLabel = GOOD.replace("\"label\": \"Before\", ", "");
     final String linesNotAList = GOOD.replace("\"lines\": [\"Fine.\"]", "\"lines\": \"Fine.\"");
-    final Chat chat = new Chat(noHeadline, noLabel, linesNotAList);
+    final Chat chat = new Chat(noHeadline, noLabel, linesNotAList, "x", "y");
     assertThat(writer(chat).write(Samples.topic(), List.of()).content()).isNull();
     assertThat(chat.asked.get(1).userPrompt()).contains("refused: the answer has no headline.");
-    assertThat(chat.asked.get(2).userPrompt()).contains("refused: the answer has no before panel.");
+    assertThat(chat.asked.get(2).userPrompt())
+        .contains("refused: the answer has no headline; then: the answer has no before panel.");
   }
 
   @Test
@@ -236,7 +244,7 @@ class TipWriterTest {
 
   @Test
   void braceslessOrBackwardsBracesAreNotAnObject() {
-    final Chat chat = new Chat("} then {", "}{", "x");
+    final Chat chat = new Chat("} then {", "}{", "x", "x", "x");
     assertThat(writer(chat).write(Samples.topic(), List.of()).problem())
         .contains("not a JSON object");
   }
@@ -254,6 +262,9 @@ class TipWriterTest {
                 "\"lines\": [\"Fine.\"]",
                 "\"lines\": [" + "\"a\",".repeat(TipWriter.MAX_LINES) + "\"a\"]"),
             GOOD.replace("static int one() { return 1; }", longLine),
+            GOOD.replace(
+                "\"static int one() { return 1; }\"",
+                "\"int a;\",".repeat(TipWriter.MAX_ROWS) + "\"int b;\""),
             GOOD.replace("Fine.", "y".repeat(TipWriter.MAX_TEXT_LINE + 1)),
             GOOD.replace(
                 "\"preview\": \"\"",
@@ -263,9 +274,13 @@ class TipWriterTest {
             "the headline is over 70 characters",
             "the headline is empty",
             "the label is over 20 characters",
-            "the panel \"After\" has 0 lines, and needs 1 to 12",
-            "the panel \"After\" has 13 lines, and needs 1 to 12",
-            "a line of \"Before\" is over 90 characters",
+            "the panel \"After\" has no lines",
+            "the panel \"After\" has 13 lines, at most 12",
+            "a line of \"Before\" is over 90 characters: break it into shorter lines ("
+                + longLine
+                + ")",
+            "the code of \"Before\" takes 19 rows on the poster, and 18 fit (a line takes a row for"
+                + " every 60 characters): show less",
             "a line of \"After\" is over 160 characters",
             "the preview is over 12 characters");
     for (int i = 0; i < cases.size(); i++) {
@@ -413,20 +428,62 @@ class TipWriterTest {
     assertThat(TipWriter.shape(shaped("h", panelOf(false, most), fine))).isEmpty();
     final String[] over = Collections.nCopies(TipWriter.MAX_LINES + 1, "ok").toArray(String[]::new);
     assertThat(TipWriter.shape(shaped("h", panelOf(false, over), fine))).contains("has 13 lines");
+    // Code is measured in rows of the poster, not in lines: more short lines than sentences fit.
+    final String[] rows = Collections.nCopies(TipWriter.MAX_ROWS, "ok").toArray(String[]::new);
+    assertThat(TipWriter.shape(shaped("h", panelOf(true, rows), fine))).isEmpty();
+    final String[] tall = Collections.nCopies(TipWriter.MAX_ROWS + 1, "ok").toArray(String[]::new);
+    assertThat(TipWriter.shape(shaped("h", panelOf(true, tall), fine))).contains("takes 19 rows");
+    assertThat(TipWriter.shape(shaped("h", panelOf(false, tall), fine))).contains("19 lines");
+  }
+
+  @Test
+  void aLineOfCodeTakesARowForEverySixtyCharacters() {
+    final String row = "x".repeat(TipWriter.ROW);
+    assertThat(TipWriter.rows(List.of(""))).isEqualTo(1);
+    assertThat(TipWriter.rows(List.of("x", row))).isEqualTo(2);
+    assertThat(TipWriter.rows(List.of(row + "x"))).isEqualTo(2);
+    assertThat(TipWriter.rows(List.of(row + row, row + row + "x"))).isEqualTo(5);
+    // Nine wrapped lines fill the panel, and a tenth is too much.
+    final String[] wrapped = Collections.nCopies(9, row + "x").toArray(String[]::new);
+    assertThat(TipWriter.shape(shaped("h", panelOf(true, wrapped), panelOf(false, "ok"))))
+        .isEmpty();
+    final String[] more = Collections.nCopies(10, row + "x").toArray(String[]::new);
+    assertThat(TipWriter.shape(shaped("h", panelOf(true, more), panelOf(false, "ok"))))
+        .contains("takes 20 rows");
+  }
+
+  @Test
+  void thePromptNamesTheImportedPackagesAndTheRoomForCode() {
+    final Chat chat = new Chat(GOOD, OK);
+    writer(chat).write(Samples.topic(), List.of());
+    assertThat(chat.asked.getFirst().userPrompt())
+        .contains("java.util, java.util.function, ")
+        .contains("java.lang.foreign, java.lang.invoke.")
+        .contains("up to " + TipWriter.ASK_MOST_LINES + " when");
+  }
+
+  @Test
+  void theLimitsOfALineAreInclusive() {
+    final Content.Panel fine = panelOf(false, "ok");
     assertThat(
             TipWriter.shape(shaped("h", panelOf(true, "x".repeat(TipWriter.MAX_CODE_LINE)), fine)))
         .isEmpty();
     assertThat(
             TipWriter.shape(
                 shaped("h", panelOf(true, "x".repeat(TipWriter.MAX_CODE_LINE + 1)), fine)))
-        .contains("over " + TipWriter.MAX_CODE_LINE);
+        .endsWith(
+            "over "
+                + TipWriter.MAX_CODE_LINE
+                + " characters: break it into shorter lines ("
+                + "x".repeat(TipWriter.MAX_CODE_LINE + 1)
+                + ")");
     assertThat(
             TipWriter.shape(shaped("h", fine, panelOf(false, "x".repeat(TipWriter.MAX_TEXT_LINE)))))
         .isEmpty();
     assertThat(
             TipWriter.shape(
                 shaped("h", fine, panelOf(false, "x".repeat(TipWriter.MAX_TEXT_LINE + 1)))))
-        .contains("over " + TipWriter.MAX_TEXT_LINE);
+        .endsWith("over " + TipWriter.MAX_TEXT_LINE + " characters");
   }
 
   @Test

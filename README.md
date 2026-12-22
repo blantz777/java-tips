@@ -15,7 +15,14 @@ comes back. The page is for the home network only: a request that came through t
    (headline, point, before and after panels, verdict, post text). It is kept only if its shape fits,
    its code compiles on Java 27 (`CodeCheck`, in-process `javac`, `--enable-preview` for a preview
    tip, marked on the poster), and a second model reading every label and claim answers OK. A try
-   that fails is told why to the next, three tries.
+   that fails is told why to the next, with every earlier refusal, five tries.
+   A panel's code is compiled with the packages of `CodeCheck.IMPORTS` imported (the collections,
+   streams and concurrency of `java.util`, `java.util.regex`, `java.time`, `java.math`,
+   `java.text`, `java.lang.foreign`, `java.lang.invoke`); the prompt names them, and a symbol the
+   compiler cannot find is named to the next try. How much code a panel may show is no fixed count
+   of lines but the room on the poster: 18 rows, where a line takes a row for every 60 characters
+   (`TipWriter.MAX_ROWS`, `ROW`); the writer is asked for 3 to 10 lines, up to 16 when the idea
+   needs them. A panel of sentences has at most 12.
 4. **Accept or veto the poster**: a veto asks for a redraw of the same tip (the reason goes to the
    writer) or drops the tip for another.
 5. **Post**: copy the picture (`/api/tips/<id>/poster.png`) and the text (`post.txt`); press "I posted it".
@@ -30,7 +37,9 @@ panels unchanged (white space aside) in a nested class of its own (`Before`, `Af
 adds `check(condition, "claim")` lines on the real values, for example right after a line whose
 comment says what a value is or does. The app compiles and runs it (`CodeCheck.runProgram`, the
 same sandbox as a code-and-output poster): it is kept only if it compiles, holds the poster's lines
-and runs with every check passing, and a check on the constant `true` or `false` is refused. A
+and runs with every check passing, and a check on the constant `true` or `false` is refused. The
+file has no limit of size, neither of lines nor of their length nor of the model's reply: it is
+there to be run, not to be drawn. A
 check that fails means the poster says something false, so the poster is refused and written again
 with the failed claim told to the writer. A code-and-output poster's proof is its own program in a
 class. Posters with no code to run (flow, hierarchy, text panels, Spring) have none. The picture

@@ -44,7 +44,7 @@ import org.slf4j.LoggerFactory;
 public class TipWriter {
 
   /** How often a poster is asked for before the tip is given up on. */
-  static final int ATTEMPTS = 3;
+  static final int ATTEMPTS = 5;
 
   /** Sentences in an explainer's second panel. */
   static final int ASK_NOTES = 6;
@@ -74,14 +74,14 @@ public class TipWriter {
       Code lines are members of a class (fields, methods, nested types; no statements outside a
       method), written as in a style guide: normal spacing, one statement per line, two-space
       indent, never squeezed together. At most %8$d characters each (a long one is wrapped on the
-      poster, so prefer short), and they compile on Java 27 with java.util, java.util.function,
-      java.util.stream and java.util.concurrent imported.
+      poster, so prefer short), and they compile on Java 27 with these packages imported, and no
+      others (write no import lines; name a type of another package in full): %23$s.
       """;
 
   private static final String COMPARING_PANELS =
       """
       - "before" and "after": each {"label": "Before" or "After" (at most %6$d characters),
-        "code": true when the lines are Java, "lines": 3 to %7$d lines, never more}.
+        "code": true when the lines are Java, "lines": 3 to %7$d lines, up to %22$d when the idea needs them}.
       """
           + CODE_RULES
           + """
@@ -93,7 +93,7 @@ public class TipWriter {
   private static final String EXPLAINER_PANELS =
       """
       - "before": the example: {"label": "Example" (at most %6$d characters), "code": true,
-        "lines": 3 to %7$d lines of Java that use the feature}.
+        "lines": 3 to %7$d lines of Java that use the feature, up to %22$d when it needs them}.
       """
           + CODE_RULES
           + """
@@ -106,7 +106,7 @@ public class TipWriter {
   private static final String CODE_OUTPUT_PANELS =
       """
       - "before": the program: {"label": "Code" (at most %6$d characters), "code": true,
-        "lines": 3 to %7$d lines that declare a class's members including
+        "lines": 3 to %7$d lines (up to %22$d when the idea needs them) that declare a class's members including
         "static void main(String[] args)", which prints with System.out.println. Do not wrap the
         lines in a class declaration: they are put in a class for you}.
       """
@@ -162,6 +162,10 @@ public class TipWriter {
 
   static final int ASK_POINT = 130;
   static final int ASK_LINES = 10;
+
+  /** The lines of code a panel is asked for at most, when its idea needs more than the usual. */
+  static final int ASK_MOST_LINES = 16;
+
   static final int ASK_CODE_LINE = 70;
   static final int ASK_TEXT_LINE = 90;
   static final int ASK_VERDICT = 70;
@@ -181,16 +185,23 @@ public class TipWriter {
   static final int MAX_HEADLINE = 70;
   static final int MAX_POINT = 150;
   static final int MAX_LABEL = 20;
+
+  /** The sentences a panel of plain text may have. */
   static final int MAX_LINES = 12;
 
-  /** Lines of a proof program that are asked for, and accepted. */
-  static final int ASK_PROOF_LINES = 80;
+  /**
+   * How much code a panel may have. It is no count of lines but the room on the poster: the rows
+   * the code takes there, where a line longer than {@link #ROW} characters is wrapped and takes a
+   * row more for each further {@link #ROW}. This many rows fit a panel in a type size that reads.
+   */
+  static final int MAX_ROWS = 18;
+
+  /** The characters of code that fit a row of a panel. */
+  static final int ROW = 60;
 
   /** How often a proof is asked for before the poster is refused. */
   static final int PROOF_ATTEMPTS = 3;
 
-  static final int MAX_PROOF_LINES = 100;
-  static final int MAX_PROOF_LINE = 160;
   static final int MAX_CODE_LINE = 90;
   static final int MAX_TEXT_LINE = 160;
   static final int MAX_VERDICT = 90;
@@ -254,15 +265,19 @@ public class TipWriter {
    * @param posterVetoes why earlier posters of it were vetoed, so the next one answers them
    */
   public Written write(final Topic topic, final List<String> posterVetoes) {
+    // Every refusal so far is told to the next try, not the last alone: a try that mends one
+    // mistake must not bring back an earlier one.
+    final List<String> refusals = new ArrayList<>();
     String refused = "";
     for (int i = 0; i < ATTEMPTS; i++) {
       try {
-        final Content content = attempt(topic, posterVetoes, refused);
+        final Content content = attempt(topic, posterVetoes, String.join("; then: ", refusals));
         return new Written(content, notes(topic, content));
       } catch (final CloudChatException e) {
         return new Written(null, "a model could not be asked: " + e.getMessage());
       } catch (final Refused e) {
         refused = e.why();
+        refusals.add(refused);
         LOG.info("{}: try {} refused, {}", topic.id(), i + 1, refused);
       }
     }
@@ -355,7 +370,7 @@ public class TipWriter {
                           PROOF_SYSTEM,
                           List.of(),
                           proofPrompt(content, panels, refused))
-                      .withMaxTokens(4000)
+                      // No limit on the reply: a proof is as long as it needs to be.
                       .withTemperature(0.2))
               .text();
       final List<String> proof = javaFile(reply);
@@ -377,12 +392,6 @@ public class TipWriter {
   private String proofProblem(
       final Content content, final List<Content.Panel> panels, final List<String> proof) {
     if (proof.isEmpty()) return "the answer has no Java file in a ```java fence";
-    if (proof.size() > MAX_PROOF_LINES) {
-      return "the file has " + proof.size() + " lines, at most " + MAX_PROOF_LINES;
-    }
-    if (proof.stream().anyMatch(l -> l.length() > MAX_PROOF_LINE)) {
-      return "a line of the file is over " + MAX_PROOF_LINE + " characters";
-    }
     if (proof.stream().anyMatch(l -> CONSTANT_CHECK.matcher(l).find())) {
       return "a check tests the constant true or false: test a value the code produced";
     }
@@ -443,14 +452,14 @@ public class TipWriter {
         can show is left unchecked. Never write check(true, ...) or check(false, ...): to check
         that something throws, set a boolean in the catch block and check that. If a claim is
         false, say so by letting its check fail; never change the poster's lines. No public
-        classes, files, network, threads that outlive main or System.exit. At most %d lines.
+        classes, files, network, threads that outlive main or System.exit. The file may be as
+        long as it needs to be.
         %s"""
         .formatted(
             content.headline(),
             content.point(),
             content.verdict(),
             code,
-            ASK_PROOF_LINES,
             refused.isEmpty() ? "" : "Your last file was refused: " + refused + ".");
   }
 
@@ -622,20 +631,43 @@ public class TipWriter {
   }
 
   private static String panel(final Content.Panel p) {
-    if (p.lines().isEmpty() || p.lines().size() > MAX_LINES) {
+    if (p.lines().isEmpty()) return "the panel \"" + p.label() + "\" has no lines";
+    if (p.code() && rows(p.lines()) > MAX_ROWS) {
+      return "the code of \""
+          + p.label()
+          + "\" takes "
+          + rows(p.lines())
+          + " rows on the poster, and "
+          + MAX_ROWS
+          + " fit (a line takes a row for every "
+          + ROW
+          + " characters): show less";
+    }
+    if (!p.code() && p.lines().size() > MAX_LINES) {
       return "the panel \""
           + p.label()
           + "\" has "
           + p.lines().size()
-          + " lines, and needs 1 to "
+          + " lines, at most "
           + MAX_LINES;
     }
     final int max = p.code() ? MAX_CODE_LINE : MAX_TEXT_LINE;
     for (final String line : p.lines()) {
-      if (line.length() > max)
-        return "a line of \"" + p.label() + "\" is over " + max + " characters";
+      if (line.length() > max) {
+        return "a line of \""
+            + p.label()
+            + "\" is over "
+            + max
+            + " characters"
+            + (p.code() ? ": break it into shorter lines (" + line.strip() + ")" : "");
+      }
     }
     return tooLong("label", p.label(), MAX_LABEL);
+  }
+
+  /** The rows that lines of code take on the poster: one each, and one more per {@link #ROW}. */
+  static int rows(final List<String> lines) {
+    return lines.stream().mapToInt(l -> Math.max(1, (l.length() + ROW - 1) / ROW)).sum();
   }
 
   private static String tooLong(final String what, final String text, final int max) {
@@ -698,7 +730,9 @@ public class TipWriter {
             MAX_BOX_NOTE,
             ASK_BOXES,
             ASK_LEAVES,
-            diagram ? ITEMS_SCHEMA : PANEL_SCHEMA);
+            diagram ? ITEMS_SCHEMA : PANEL_SCHEMA,
+            ASK_MOST_LINES,
+            String.join(", ", CodeCheck.IMPORTS));
   }
 
   private static String checkPrompt(final Topic topic, final Content c) {
