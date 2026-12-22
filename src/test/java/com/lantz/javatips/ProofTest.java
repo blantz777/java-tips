@@ -150,6 +150,45 @@ class ProofTest {
   }
 
   @Test
+  void aTypeOfThePosterMayBeMadeStaticInTheProofAndNothingElseMay() {
+    assertThat(TipWriter.madeStatic("  class Demo {")).isEqualTo("staticclassDemo{");
+    assertThat(TipWriter.madeStatic("public final class Demo {"))
+        .isEqualTo("publicfinalstaticclassDemo{");
+    assertThat(TipWriter.madeStatic("sealed interface Shape permits A {"))
+        .isEqualTo("sealedstaticinterfaceShapepermitsA{");
+    assertThat(TipWriter.madeStatic("record P(int x) {}")).isEqualTo("staticrecordP(intx){}");
+    assertThat(TipWriter.madeStatic("enum E { A }")).isEqualTo("staticenumE{A}");
+    assertThat(TipWriter.madeStatic("int classes = 1;")).isEqualTo("intclasses=1;");
+    assertThat(TipWriter.madeStatic("static class Demo {")).isEqualTo("staticclassDemo{");
+    assertThat(TipWriter.madeStatic("Class<?> c = int.class;")).isEqualTo("Class<?>c=int.class;");
+    // A poster whose code is a class of its own: the proof nests it, static, and is kept.
+    final String poster =
+        POSTER.replace("\"" + CODE + "\"", "\"class Demo {\", \"  " + CODE + "\", \"}\"");
+    final String nested =
+        file(
+            "class Proof {",
+            "  static class Before {",
+            "    static class Demo {",
+            "      " + CODE,
+            "    }",
+            "  }",
+            "  public static void main(String[] args) { }",
+            "}");
+    final TipWriterTest.Chat chat = new TipWriterTest.Chat(poster, OK);
+    chat.proofReplies.add(nested.replace("static class Demo", "final class Demo"));
+    chat.proofReplies.add(nested);
+    assertThat(write(chat).content()).isNotNull();
+    assertThat(chat.proofsAsked).hasSize(2);
+    assertThat(chat.proofsAsked.get(1).userPrompt())
+        .contains("does not hold this line of the poster's code unchanged: class Demo {");
+    // Left as the poster has it, not static, it is held too.
+    final TipWriterTest.Chat plain = new TipWriterTest.Chat(poster, OK);
+    plain.proofReplies.add(nested.replace("static class Demo", "class Demo"));
+    assertThat(write(plain).content()).isNotNull();
+    assertThat(plain.proofsAsked).hasSize(1);
+  }
+
+  @Test
   void aProofHasNoLimitOfSizeAndItsReplyNone() {
     final List<String> middle = new ArrayList<>(java.util.Collections.nCopies(500, ""));
     middle.add("//" + "w".repeat(1000));

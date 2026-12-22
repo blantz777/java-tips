@@ -93,6 +93,7 @@ function show(tip, viewing) {
     button('Veto: another tip', 'no', () => send(tip, 'poster-veto', { redraw: false }));
   } else if (tip.status === 'FAILED') {
     button('Try again', 'go', () => send(tip, 'retry', {}));
+    button('Another tip', 'no', () => send(tip, 'poster-veto', { redraw: false }));
   } else if (tip.status === 'WRITING') {
     setTimeout(load, 5000);
   }

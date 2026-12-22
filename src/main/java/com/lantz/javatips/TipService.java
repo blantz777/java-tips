@@ -124,14 +124,16 @@ public class TipService {
   }
 
   /**
-   * Vetoes a finished poster.
+   * Vetoes a finished poster, or gives up a tip whose writing failed for another.
    *
-   * @param redraw true to draw the same tip another way, false to drop it and bring another
+   * @param redraw true to draw the same tip another way (a finished poster only), false to drop it
+   *     and bring another
    * @return the tip now in hand
    */
   public Optional<Tip> vetoPoster(final String id, final String reason, final boolean redraw) {
     synchronized (this) {
-      final Tip tip = expect(id, Status.DRAWN);
+      final boolean failed = !redraw && get(id).status() == Status.FAILED;
+      final Tip tip = failed ? get(id) : expect(id, Status.DRAWN);
       if (redraw) return Optional.of(start(tip.withPosterVeto(reason)));
       store.save(tip.withReason(Status.DROPPED, reason));
       return suggest(tip.day());

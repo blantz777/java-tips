@@ -63,7 +63,7 @@ public class TipWriter {
   private static final String COMMON =
       """
       Topic: %1$s. The point: %2$s (area: %3$s).
-      - "headline": one clear line, at most %4$d characters.
+      %24$s- "headline": one clear line, at most %4$d characters.
       - "point": the idea in one sentence, at most %5$d characters.
       - The picture must show everything the headline, point and post name: never name a method,
         class or feature that the picture does not show.
@@ -145,6 +145,12 @@ public class TipWriter {
       "{\"headline\": \"...\", \"point\": \"...\", \"items\": [{\"label\": \"...\","
           + " \"note\": \"...\", \"depth\": 0}], \"verdict\": \"...\", \"post\": \"...\","
           + " \"preview\": \"\"}";
+
+  /** A line that declares a type: its modifiers, then the keyword and the rest. */
+  private static final Pattern TYPE =
+      Pattern.compile(
+          "^((?:(?:public|protected|private|final|abstract|sealed|non-sealed)\\s+)*)"
+              + "((?:class|record|enum|interface)\\s.*)$");
 
   /** A check that cannot fail or cannot pass: it proves nothing. */
   private static final Pattern CONSTANT_CHECK = Pattern.compile("\\bcheck\\(\\s*(true|false)\\s*,");
@@ -398,7 +404,9 @@ public class TipWriter {
     final Set<String> held = proof.stream().map(TipWriter::squeezed).collect(Collectors.toSet());
     for (final Content.Panel panel : panels) {
       for (final String line : panel.lines()) {
-        if (line.strip().length() > 2 && !held.contains(squeezed(line))) {
+        if (line.strip().length() > 2
+            && !held.contains(squeezed(line))
+            && !held.contains(madeStatic(line))) {
           return "the file does not hold this line of the poster's code unchanged: "
               + line.strip()
               + " (every line of the code panels must be in the file, with check lines added"
@@ -410,6 +418,16 @@ public class TipWriter {
         .problem()
         .map(p -> "the file failed: " + p)
         .orElse("");
+  }
+
+  /**
+   * A line that declares a type, squeezed, with {@code static} before its keyword: a class of the
+   * poster is nested in the proof, where a writer makes it static to use it from {@code main},
+   * which changes nothing the poster shows. Any other line comes back squeezed as it is.
+   */
+  static String madeStatic(final String line) {
+    final Matcher type = TYPE.matcher(line.strip());
+    return type.find() ? squeezed(type.group(1) + "static " + type.group(2)) : squeezed(line);
   }
 
   /** A line without its white space, so that its indent and spacing do not matter. */
@@ -732,13 +750,25 @@ public class TipWriter {
             ASK_LEAVES,
             diagram ? ITEMS_SCHEMA : PANEL_SCHEMA,
             ASK_MOST_LINES,
-            String.join(", ", CodeCheck.IMPORTS));
+            String.join(", ", CodeCheck.IMPORTS),
+            facts(topic));
+  }
+
+  /** A topic's note as a line of a prompt, or nothing. */
+  private static String facts(final Topic topic) {
+    return topic.note().isBlank()
+        ? ""
+        : "Facts to keep to, which are right even where you remember otherwise: "
+            + topic.note()
+            + "\n";
   }
 
   private static String checkPrompt(final Topic topic, final Content c) {
     return "Topic: "
         + topic.title()
-        + "\nRead every label, line and claim of this poster against"
+        + "\n"
+        + facts(topic)
+        + "Read every label, line and claim of this poster against"
         + " Java and its documentation:\n"
         + MAPPER.valueToTree(c).toPrettyString();
   }

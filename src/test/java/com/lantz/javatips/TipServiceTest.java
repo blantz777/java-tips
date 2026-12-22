@@ -123,6 +123,26 @@ class TipServiceTest {
   }
 
   @Test
+  void aFailedWriteCanBeGivenUpForAnotherTipButNotDrawnAgain() {
+    chat.replies.add(new com.lantz.cloudchat.CloudChatException("down", null));
+    final Tip tip = service.today().orElseThrow();
+    service.accept(tip.id());
+    assertThat(service.get(tip.id()).status()).isEqualTo(Status.FAILED);
+    assertThatThrownBy(() -> service.vetoPoster(tip.id(), "", true))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("is FAILED, not DRAWN");
+    final Tip other = service.vetoPoster(tip.id(), "", false).orElseThrow();
+    assertThat(other.id()).isNotEqualTo(tip.id());
+    assertThat(other.status()).isEqualTo(Status.SUGGESTED);
+    assertThat(service.get(tip.id()).status()).isEqualTo(Status.DROPPED);
+    assertThat(service.today()).contains(other);
+    // A suggestion is neither: it is vetoed, not dropped.
+    assertThatThrownBy(() -> service.vetoPoster(other.id(), "", false))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("is SUGGESTED, not DRAWN");
+  }
+
+  @Test
   void aPosterVetoAsksForTheSameTipDrawnAgainWithTheReasonTold() {
     goodPoster();
     final Tip tip = service.today().orElseThrow();

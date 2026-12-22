@@ -25,6 +25,8 @@ comes back. The page is for the home network only: a request that came through t
    needs them. A panel of sentences has at most 12.
 4. **Accept or veto the poster**: a veto asks for a redraw of the same tip (the reason goes to the
    writer) or drops the tip for another.
+   A tip whose writing failed can be tried again or given up for another ("Another tip"); one
+   given up does not come back.
 5. **Post**: copy the picture (`/api/tips/<id>/poster.png`) and the text (`post.txt`); press "I posted it".
 
 ## Proof
@@ -61,7 +63,9 @@ All of it is `tips.json` and `proposals.json` in `java-tips.data-dir`; a poster 
 
 ## Templates, and what is not built
 
-A topic names its template in `topics.json` (82 topics):
+A topic names its template in `topics.json` (82 topics). A topic may also carry a `note`: facts
+the writer and the reviewer are given with it, for an API the write model remembers wrongly (the
+Foreign Function and Memory API, which it knows as it was before Java 22). The templates:
 
 - `before-after`: a mistake and its fix, in two panels.
 - `explainer`: an example and how it works.

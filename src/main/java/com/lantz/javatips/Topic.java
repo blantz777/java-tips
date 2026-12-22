@@ -15,6 +15,9 @@
  */
 package com.lantz.javatips;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import org.jspecify.annotations.Nullable;
+
 /**
  * A tip worth a developer's minute, from the curated pool.
  *
@@ -24,6 +27,36 @@ package com.lantz.javatips;
  * @param area where it belongs: core, a Java version (java21) or spring
  * @param level 1 for basic, 3 for advanced
  * @param template the kind of picture it would be ({@code before-after})
+ * @param note facts the writer is given with the topic, for an API a model remembers wrongly (its
+ *     real classes and methods); empty for most
  */
 public record Topic(
-    String id, String title, String point, String area, int level, String template) {}
+    String id,
+    String title,
+    String point,
+    String area,
+    int level,
+    String template,
+    @Nullable String note) {
+
+  /** A topic file's entry: one without a note has a null one here, read as empty. */
+  @JsonCreator
+  public Topic {}
+
+  /** The note, never null. */
+  @Override
+  public String note() {
+    return note == null ? "" : note;
+  }
+
+  /** A topic without a note. */
+  public Topic(
+      final String id,
+      final String title,
+      final String point,
+      final String area,
+      final int level,
+      final String template) {
+    this(id, title, point, area, level, template, "");
+  }
+}

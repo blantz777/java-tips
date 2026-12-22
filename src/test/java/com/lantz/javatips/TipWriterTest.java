@@ -453,6 +453,25 @@ class TipWriterTest {
   }
 
   @Test
+  void aTopicsNoteIsToldToTheWriterAndTheReviewerAndNoNoteIsNoLine() {
+    final Topic noted = new Topic("x", "X", "P.", "core", 1, Content.BEFORE_AFTER, "Use Arena.");
+    final Chat chat = new Chat(GOOD, OK);
+    writer(chat).write(noted, List.of());
+    final String facts =
+        "Facts to keep to, which are right even where you remember otherwise: Use Arena.\n";
+    assertThat(chat.asked.get(0).userPrompt())
+        .contains("(area: core).\n" + facts + "- \"headline\"");
+    assertThat(chat.asked.get(1).userPrompt()).startsWith("Topic: X\n" + facts + "Read every");
+    final Topic blank = new Topic("x", "X", "P.", "core", 1, Content.BEFORE_AFTER, " ");
+    final Chat plain = new Chat(GOOD, OK);
+    writer(plain).write(blank, List.of());
+    assertThat(plain.asked.get(0).userPrompt())
+        .contains("(area: core).\n- \"headline\"")
+        .doesNotContain("Facts to keep");
+    assertThat(plain.asked.get(1).userPrompt()).startsWith("Topic: X\nRead every");
+  }
+
+  @Test
   void thePromptNamesTheImportedPackagesAndTheRoomForCode() {
     final Chat chat = new Chat(GOOD, OK);
     writer(chat).write(Samples.topic(), List.of());

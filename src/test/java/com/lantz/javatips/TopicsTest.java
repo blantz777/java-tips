@@ -43,6 +43,24 @@ class TopicsTest {
   }
 
   @Test
+  void aTopicMayCarryANoteAndOneWithoutHasAnEmptyOne() throws Exception {
+    final Topics topics = new Topics();
+    assertThat(topics.find("foreign-function-api"))
+        .hasValueSatisfying(
+            t -> assertThat(t.note()).contains("Linker.nativeLinker()", "There is no CLinker"));
+    assertThat(topics.find("module-basics")).map(Topic::note).contains("");
+    assertThat(new Topic("a", "A", "P.", "core", 1, "explainer").note()).isEmpty();
+    assertThat(new Topic("a", "A", "P.", "core", 1, "explainer", null).note()).isEmpty();
+    assertThat(new Topic("a", "A", "P.", "core", 1, "explainer", "N").note()).isEqualTo("N");
+    final var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+    final Topic kept =
+        mapper.readValue(
+            mapper.writeValueAsString(new Topic("a", "A", "P.", "core", 1, "explainer", "N")),
+            Topic.class);
+    assertThat(kept.note()).isEqualTo("N");
+  }
+
+  @Test
   void thePoolHasEveryKindOfTip() {
     assertThat(new Topics().all().stream().map(Topic::template).distinct())
         .containsExactlyInAnyOrder("before-after", "explainer", "code-output", "flow", "hierarchy");

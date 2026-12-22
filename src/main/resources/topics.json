@@ -429,7 +429,8 @@
     "point": "Call native code and use off-heap memory without JNI.",
     "area": "java25",
     "level": 3,
-    "template": "explainer"
+    "template": "explainer",
+    "note": "The API is final since Java 22, in java.lang.foreign (no preview, no incubator module). Its types: Linker, SymbolLookup, FunctionDescriptor, ValueLayout, MemorySegment, Arena. There is no CLinker, ResourceScope, MemorySession, MemoryAddress or allocateNative. A call into C: Linker linker = Linker.nativeLinker(); MethodHandle strlen = linker.downcallHandle(linker.defaultLookup().findOrThrow(\"strlen\"), FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)); then try (Arena arena = Arena.ofConfined()) { MemorySegment text = arena.allocateFrom(\"hello\"); long n = (long) strlen.invokeExact(text); } where invokeExact throws Throwable. Off-heap memory: MemorySegment ints = arena.allocate(ValueLayout.JAVA_INT, 4); ints.setAtIndex(ValueLayout.JAVA_INT, 0, 42); ints.getAtIndex(ValueLayout.JAVA_INT, 0). The memory is freed when the arena closes. Break the downcallHandle call over several lines."
   },
   {
     "id": "module-basics",
