@@ -4,7 +4,7 @@ plugins {
     id 'lantz.app-conventions'    // Java 27, Spotless, PMD, JaCoCo 95% gate (../build-logic)
 }
 
-group   = 'com.lantz'
+group   = 'net.blantz'
 version = '1.0.0'
 
 repositories {
@@ -23,14 +23,14 @@ configurations.all {
 
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
-    implementation 'com.lantz:app-commons:1.0.0-SNAPSHOT'    // HomeNetwork (the page is for the home network only)
-    implementation 'com.lantz:cloud-chat:1.0.1-SNAPSHOT'     // the chat client's types and HTTP
+    implementation 'net.blantz:app-commons:1.0.0-SNAPSHOT'    // HomeNetwork (the page is for the home network only)
+    implementation 'net.blantz:cloud-chat:1.0.1-SNAPSHOT'     // the chat client's types and HTTP
     // Boot 4 defaults to Jackson 3; our code uses the Jackson 2 ObjectMapper (build-logic README).
     implementation 'org.springframework.boot:spring-boot-jackson2'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.wiremock:wiremock-standalone:3.0.1'
-    testImplementation testFixtures('com.lantz:app-commons:1.0.0-SNAPSHOT')    // DirectExecutorService, TestNet
+    testImplementation testFixtures('net.blantz:app-commons:1.0.0-SNAPSHOT')    // DirectExecutorService, TestNet
 }
 
 appConventions {
