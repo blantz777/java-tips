@@ -52,6 +52,34 @@ class CodeCheckTest {
   }
 
   @Test
+  void aConstructorAmongTheLinesIsAnsweredWithWhereItBelongs() {
+    final var problem =
+        check.problem(
+            List.of(
+                "static { System.out.println(\"static\"); }",
+                "Order() { System.out.println(\"constructor\"); }",
+                "public static void main(String[] args) { new Order(); }"),
+            false);
+    assertThat(problem)
+        .hasValue(
+            "line 2: invalid method declaration; return type required"
+                + CodeCheck.CONSTRUCTOR_HINT);
+    assertThat(CodeCheck.CONSTRUCTOR_HINT).contains("nested \"static class Name { ... }\"");
+    // In its own nested class the same constructor compiles.
+    assertThat(
+            check.problem(
+                List.of(
+                    "static class Order {",
+                    "  static { System.out.println(\"static\"); }",
+                    "  Order() { System.out.println(\"constructor\"); }",
+                    "}",
+                    "public static void main(String[] args) { new Order(); }"),
+                false))
+        .isEmpty();
+    assertThat(CodeCheck.said("another message")).isEqualTo("another message");
+  }
+
+  @Test
   void aSymbolThatIsNotFoundIsNamed() {
     final var problem =
         check.problem(

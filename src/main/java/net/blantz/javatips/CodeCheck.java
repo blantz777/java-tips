@@ -97,6 +97,18 @@ public class CodeCheck {
   /** How a compiler's message ends the line of a method whose parameters did not fit. */
   private static final String NOT_APPLICABLE = " is not applicable";
 
+  /** What the compiler says of a constructor whose name is not its class's. */
+  private static final String NO_RETURN_TYPE = "invalid method declaration; return type required";
+
+  /**
+   * What a writer is told then: the lines are members of a class it cannot name, so a constructor
+   * written straight among them can never compile, and the compiler's own words do not say so.
+   */
+  static final String CONSTRUCTOR_HINT =
+      " (a constructor must be inside the class it is named after, and these lines are members of"
+          + " a class you cannot name: declare a nested \"static class Name { ... }\" that holds"
+          + " the constructor and its fields and initialiser blocks, and create it from outside)";
+
   /** The methods every object has, which say nothing about a type. */
   private static final Set<String> OF_OBJECT =
       Arrays.stream(Object.class.getMethods()).map(Method::getName).collect(Collectors.toSet());
@@ -198,7 +210,9 @@ public class CodeCheck {
   static String said(final String message) {
     final String first = message.lines().findFirst().orElse("");
     final Optional<String> symbol = part(message, SYMBOL);
-    if (symbol.isEmpty()) return first + candidates(message);
+    if (symbol.isEmpty()) {
+      return first + candidates(message) + (NO_RETURN_TYPE.equals(first) ? CONSTRUCTOR_HINT : "");
+    }
     return first
         + ": "
         + symbol.get()

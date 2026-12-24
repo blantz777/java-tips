@@ -76,6 +76,8 @@ public class TipWriter {
       indent, never squeezed together. At most %8$d characters each (a long one is wrapped on the
       poster, so prefer short), and they compile on Java 27 with these packages imported, and no
       others (write no import lines; name a type of another package in full): %23$s.
+      That class has no name you can use: code that needs a constructor or initialiser blocks
+      puts them in a nested "static class" of its own.
       """;
 
   private static final String COMPARING_PANELS =
