@@ -145,6 +145,25 @@ class CodeCheckTest {
   }
 
   @Test
+  void aPreviewApiUsedWithoutTheMarkerIsAnsweredWithTheMarker() {
+    final List<String> scope =
+        List.of(
+            "static void run() throws Exception {",
+            "  try (var scope = StructuredTaskScope.open()) {",
+            "    scope.join();",
+            "  }",
+            "}");
+    assertThat(check.problem(scope, false))
+        .hasValue(
+            "line 2: java.util.concurrent.StructuredTaskScope is a preview API and is disabled by"
+                + " default."
+                + CodeCheck.PREVIEW_HINT);
+    assertThat(CodeCheck.PREVIEW_HINT).contains("set \"preview\" to \"Java 27\"");
+    assertThat(check.problem(scope, true)).isEmpty();
+    assertThat(CodeCheck.said("incompatible types")).isEqualTo("incompatible types");
+  }
+
+  @Test
   void aMethodThatATypeDoesNotHaveIsAnsweredWithTheOnesItHas() {
     final var problem =
         check.problem(

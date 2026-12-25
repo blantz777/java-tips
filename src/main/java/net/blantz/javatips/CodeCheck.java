@@ -136,6 +136,17 @@ public class CodeCheck {
           + " a class you cannot name: declare a nested \"static class Name { ... }\" that holds"
           + " the constructor and its fields and initialiser blocks, and create it from outside)";
 
+  /** How the compiler says that code uses a preview API or feature and was compiled without. */
+  private static final String PREVIEW_OFF = "disabled by default";
+
+  /** What a writer is told then: the marker that has the code compiled with previews on. */
+  static final String PREVIEW_HINT =
+      " (this is a preview feature of Java "
+          + RELEASE
+          + ": set \"preview\" to \"Java "
+          + RELEASE
+          + "\" and the code is compiled with previews on)";
+
   /** The methods every object has, which say nothing about a type. */
   private static final Set<String> OF_OBJECT =
       Arrays.stream(Object.class.getMethods()).map(Method::getName).collect(Collectors.toSet());
@@ -242,7 +253,10 @@ public class CodeCheck {
     if (first.startsWith(WRAPPER_TWICE)) return WRAPPED_HINT;
     final Optional<String> symbol = part(message, SYMBOL);
     if (symbol.isEmpty()) {
-      return first + candidates(message) + (NO_RETURN_TYPE.equals(first) ? CONSTRUCTOR_HINT : "");
+      return first
+          + candidates(message)
+          + (NO_RETURN_TYPE.equals(first) ? CONSTRUCTOR_HINT : "")
+          + (first.contains(PREVIEW_OFF) ? PREVIEW_HINT : "");
     }
     return first
         + ": "

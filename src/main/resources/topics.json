@@ -149,7 +149,8 @@
     "point": "A scope forks subtasks and fails or cancels them together.",
     "area": "java25",
     "level": 3,
-    "template": "before-after"
+    "template": "before-after",
+    "note": "Still a preview API in Java 27 (java.util.concurrent.StructuredTaskScope): set \"preview\" to \"Java 27\". The API since Java 25: no constructor, no ShutdownOnFailure, ShutdownOnSuccess, throwIfFailed or resultNow. A scope: try (var scope = StructuredTaskScope.open()) { StructuredTaskScope.Subtask<String> user = scope.fork(() -> findUser()); StructuredTaskScope.Subtask<Integer> orders = scope.fork(() -> countOrders()); scope.join(); return user.get() + \" \" + orders.get(); } where join() throws ExecutionException (a subtask failed, and the others are cancelled) and InterruptedException, so the method declares both. The first to succeed: StructuredTaskScope.open(StructuredTaskScope.Joiner.<String>anySuccessfulOrThrow()), whose join() returns that result. Before: try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) with Future<String> user = pool.submit(() -> findUser()) and user.get(), where a task that fails leaves the other running; that method declares \"throws Exception\". Declare the methods the tasks call in each panel (static String findUser() { return \"ann\"; }), one statement per line, and keep each panel short."
   },
   {
     "id": "scoped-values",
