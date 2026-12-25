@@ -109,8 +109,8 @@ public class CodeCheck {
   /** What a writer is told when the code reaches for one of them. */
   static final String NO_FILES_HINT =
       " (a tip's code uses no files, network, other processes or reflection; where the idea"
-          + " needs a checked exception, declare one of your own in a nested \"static class\""
-          + " that extends Exception)";
+          + " needs a checked exception, use one the imported packages have, such as"
+          + " ParseException or TimeoutException, which takes no lines to declare)";
 
   private static final String HEAD =
       IMPORTS.stream().map(i -> "import " + i + ".*;\n").collect(Collectors.joining()) + CLASS_LINE;

@@ -79,8 +79,9 @@ public class TipWriter {
       That class has no name you can use: code that needs a constructor or initialiser blocks
       puts them in a nested "static class" of its own.
       The code uses no files, network, other processes or reflection (nothing of java.io,
-      java.nio, java.net or java.lang.reflect); where the idea needs a checked exception, declare
-      one of your own in a nested "static class" that extends Exception.
+      java.nio, java.net or java.lang.reflect); where the idea needs a checked exception, use
+      one the imported packages have, such as ParseException or TimeoutException, which takes
+      no lines to declare.
       """;
 
   private static final String COMPARING_PANELS =
