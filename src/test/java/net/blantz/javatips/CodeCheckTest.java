@@ -84,13 +84,64 @@ class CodeCheckTest {
     final var problem =
         check.problem(
             List.of("static int one() { return 1; }", "static Path two() { return null; }"), false);
-    assertThat(problem).hasValue("line 2: cannot find symbol: class Path in class Snippet");
+    assertThat(problem)
+        .hasValue(
+            "line 2: cannot find symbol: class Path (Path is of java.nio.file)"
+                + CodeCheck.NO_FILES_HINT);
     assertThat(CodeCheck.said("only this")).isEqualTo("only this");
     assertThat(CodeCheck.said("")).isEmpty();
     assertThat(CodeCheck.said("not found\n  symbol:   variable x\n  symbol: class Y"))
         .isEqualTo("not found: variable x");
     assertThat(CodeCheck.said("a\n  the symbol: b")).isEqualTo("a");
     assertThat(CodeCheck.said("a\n  location: class Arena")).isEqualTo("a");
+  }
+
+  @Test
+  void theClassTheLinesArePutInIsNeverNamed() {
+    assertThat(check.problem(List.of("static int one() { return two; }"), false))
+        .hasValue("line 1: cannot find symbol: variable two");
+    assertThat(
+            check.problem(
+                List.of("static class Inner {", "  int one() { return two; }", "}"), false))
+        .hasValue("line 2: cannot find symbol: variable two in class Inner");
+    assertThat(CodeCheck.said("x\n  symbol: variable y\n  location: class Snippets"))
+        .isEqualTo("x: variable y in class Snippets");
+  }
+
+  @Test
+  void aTypeOfAPackageATipMustNotUseIsAnsweredWithTheRule() {
+    assertThat(check.problem(List.of("static void read() throws IOException { }"), false))
+        .hasValue(
+            "line 1: cannot find symbol: class IOException (IOException is of java.io)"
+                + CodeCheck.NO_FILES_HINT);
+    assertThat(CodeCheck.said("x\n  symbol: variable Files\n  location: class Snippet"))
+        .isEqualTo("x: variable Files (Files is of java.nio.file)" + CodeCheck.NO_FILES_HINT);
+    assertThat(CodeCheck.said("x\n  symbol: class URI\n  location: class Snippet"))
+        .isEqualTo("x: class URI (URI is of java.net)" + CodeCheck.NO_FILES_HINT);
+    assertThat(CodeCheck.said("x\n  symbol: class Method\n  location: class Snippet"))
+        .isEqualTo("x: class Method (Method is of java.lang.reflect)" + CodeCheck.NO_FILES_HINT);
+    assertThat(CodeCheck.said("x\n  symbol: method size(Object)\n  location: class Snippet"))
+        .isEqualTo("x: method size(Object)");
+  }
+
+  @Test
+  void codeThatNamesAForbiddenPackageInFullIsRefusedBeforeItIsCompiled() {
+    assertThat(
+            check.problem(
+                List.of("static void read() throws java.io.IOException { int x = \"s\"; }"), false))
+        .hasValue(
+            "the code uses java.io., which a tip's code must not use" + CodeCheck.NO_FILES_HINT);
+    assertThat(new CodeCheck(null).problem(List.of("java.io.File f;"), false)).isEmpty();
+  }
+
+  @Test
+  void linesThatDeclareTheClassTheyArePutInAreToldTheyAreInsideOne() {
+    assertThat(check.problem(List.of("class Snippet {", "  int one() { return 1; }", "}"), false))
+        .hasValue("line 1: " + CodeCheck.WRAPPED_HINT);
+    assertThat(CodeCheck.said("class Snippets is already defined in package unnamed package"))
+        .isEqualTo("class Snippets is already defined in package unnamed package");
+    assertThat(CodeCheck.said("variable x is already defined in class Snippet"))
+        .isEqualTo("variable x is already defined in class Snippet");
   }
 
   @Test

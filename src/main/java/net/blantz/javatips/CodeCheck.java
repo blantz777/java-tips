@@ -83,7 +83,34 @@ public class CodeCheck {
           "java.lang.foreign",
           "java.lang.invoke");
 
-  private static final String CLASS_LINE = "class Snippet {\n";
+  /** The class the lines are put in, which a writer is never told. */
+  private static final String WRAPPER = "Snippet";
+
+  private static final String CLASS_LINE = "class " + WRAPPER + " {\n";
+
+  /** Where the compiler looked when it looked among the lines themselves. */
+  private static final String IN_WRAPPER = "class " + WRAPPER;
+
+  /** How the compiler's message starts when the lines declare the class they are put in. */
+  private static final String WRAPPER_TWICE = IN_WRAPPER + " is already defined";
+
+  /** What a writer is told then, since the compiler's own words name a class it never wrote. */
+  static final String WRAPPED_HINT =
+      "the lines are wrapped in a class declaration of their own: they are already inside a"
+          + " class, so write only its members (fields, methods, nested types)";
+
+  /** The packages of what a tip's code must not use, whose types a writer may name by mistake. */
+  private static final List<String> OUTSIDE =
+      List.of("java.io", "java.nio.file", "java.net", "java.lang.reflect");
+
+  /** How the refusal of code that names something a tip's code must not use starts. */
+  static final String USES = "the code uses ";
+
+  /** What a writer is told when the code reaches for one of them. */
+  static final String NO_FILES_HINT =
+      " (a tip's code uses no files, network, other processes or reflection; where the idea"
+          + " needs a checked exception, declare one of your own in a nested \"static class\""
+          + " that extends Exception)";
 
   private static final String HEAD =
       IMPORTS.stream().map(i -> "import " + i + ".*;\n").collect(Collectors.joining()) + CLASS_LINE;
@@ -174,7 +201,10 @@ public class CodeCheck {
    */
   public Optional<String> problem(final List<String> lines, final boolean preview) {
     if (compiler == null) return Optional.empty();
-    final String source = HEAD + String.join("\n", lines) + "\n}\n";
+    final String code = String.join("\n", lines);
+    final Optional<String> forbidden = forbidden(code);
+    if (forbidden.isPresent()) return forbidden;
+    final String source = HEAD + code + "\n}\n";
     final DiagnosticCollector<JavaFileObject> found = new DiagnosticCollector<>();
     final List<String> options = new ArrayList<>(List.of("-proc:none", "--release", RELEASE));
     if (preview) options.add("--enable-preview");
@@ -209,6 +239,7 @@ public class CodeCheck {
    */
   static String said(final String message) {
     final String first = message.lines().findFirst().orElse("");
+    if (first.startsWith(WRAPPER_TWICE)) return WRAPPED_HINT;
     final Optional<String> symbol = part(message, SYMBOL);
     if (symbol.isEmpty()) {
       return first + candidates(message) + (NO_RETURN_TYPE.equals(first) ? CONSTRUCTOR_HINT : "");
@@ -216,7 +247,32 @@ public class CodeCheck {
     return first
         + ": "
         + symbol.get()
-        + part(message, LOCATION).map(l -> " in " + l + methods(l)).orElse("");
+        + part(message, LOCATION)
+            .filter(l -> !IN_WRAPPER.equals(l))
+            .map(l -> " in " + l.replace(WRAPPER + ".", "") + methods(l))
+            .orElse("")
+        + outside(symbol.get());
+  }
+
+  /**
+   * What to say of a symbol that was not found because it is a type of a package a tip's code must
+   * not use ("class IOException", "variable Files"), or nothing.
+   */
+  private static String outside(final String symbol) {
+    final String name = symbol.substring(symbol.lastIndexOf(' ') + 1);
+    return OUTSIDE.stream()
+        .filter(p -> found(p + "." + name).isPresent())
+        .findFirst()
+        .map(p -> " (" + name + " is of " + p + ")" + NO_FILES_HINT)
+        .orElse("");
+  }
+
+  /** Why code is refused unseen: it names something a tip's code must not use; or empty. */
+  private static Optional<String> forbidden(final String code) {
+    final Matcher forbidden = FORBIDDEN.matcher(code);
+    if (!forbidden.find()) return Optional.empty();
+    return Optional.of(
+        USES + forbidden.group().strip() + ", which a tip's code must not use" + NO_FILES_HINT);
   }
 
   /**
@@ -287,7 +343,7 @@ public class CodeCheck {
    */
   public Run run(final List<String> lines, final boolean preview) {
     final String code = String.join("\n", lines);
-    return execute(HEAD + code + "\n}\n", code, "Snippet", false, preview);
+    return execute(HEAD + code + "\n}\n", code, WRAPPER, false, preview);
   }
 
   /**
@@ -310,13 +366,8 @@ public class CodeCheck {
       final boolean program,
       final boolean preview) {
     if (compiler == null) return new Run("", Optional.of("this runtime has no Java compiler"));
-    final Matcher forbidden = FORBIDDEN.matcher(scanned);
-    if (forbidden.find()) {
-      return new Run(
-          "",
-          Optional.of(
-              "the code uses " + forbidden.group().strip() + ", which a tip's code must not use"));
-    }
+    final Optional<String> forbidden = forbidden(scanned);
+    if (forbidden.isPresent()) return new Run("", forbidden);
     final Path dir = temp();
     try {
       final Path file = dir.resolve(main + ".java");

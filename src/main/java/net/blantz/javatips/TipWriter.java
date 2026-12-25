@@ -78,6 +78,9 @@ public class TipWriter {
       others (write no import lines; name a type of another package in full): %23$s.
       That class has no name you can use: code that needs a constructor or initialiser blocks
       puts them in a nested "static class" of its own.
+      The code uses no files, network, other processes or reflection (nothing of java.io,
+      java.nio, java.net or java.lang.reflect); where the idea needs a checked exception, declare
+      one of your own in a nested "static class" that extends Exception.
       """;
 
   private static final String COMPARING_PANELS =
@@ -493,7 +496,13 @@ public class TipWriter {
     code.problem(panel.lines(), !content.preview().isBlank())
         .ifPresent(
             p -> {
-              throw new Refused("the code of \"" + panel.label() + "\" does not compile: " + p);
+              throw new Refused(
+                  "the code of \""
+                      + panel.label()
+                      + (p.startsWith(CodeCheck.USES)
+                          ? "\" is not allowed: "
+                          : "\" does not compile: ")
+                      + p);
             });
   }
 

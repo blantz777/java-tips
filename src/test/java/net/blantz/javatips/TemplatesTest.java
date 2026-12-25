@@ -102,7 +102,7 @@ class TemplatesTest {
     assertThat(chat.asked.get(1).userPrompt())
         .contains("the program could not be run: the code failed when run: Exception in thread");
     assertThat(chat.asked.get(2).userPrompt())
-        .contains("the program could not be run: the code uses System.exit");
+        .contains("the code of \"Code\" is not allowed: the code uses System.exit");
   }
 
   @Test
