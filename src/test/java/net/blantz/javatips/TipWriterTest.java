@@ -515,8 +515,81 @@ class TipWriterTest {
     writer(chat).write(Samples.topic(), List.of());
     assertThat(chat.asked.getFirst().userPrompt())
         .contains("java.util, java.util.function, ")
-        .contains("java.lang.foreign, java.lang.invoke.")
+        .contains("java.lang.foreign, java.lang.invoke.\n")
         .contains("up to " + TipWriter.ASK_MOST_LINES + " when");
+  }
+
+  @Test
+  void aTypeOfAnImportedPackageLosesItsPackage() {
+    assertThat(
+            TipWriter.shortNames(
+                "java.util.function.Supplier<java.util.ArrayList<String>> ctor ="
+                    + " java.util.ArrayList::new;"))
+        .isEqualTo("Supplier<ArrayList<String>> ctor = ArrayList::new;");
+    assertThat(TipWriter.shortNames("java.util.concurrent.atomic.AtomicInteger n;"))
+        .isEqualTo("AtomicInteger n;");
+    assertThat(TipWriter.shortNames("java.lang.ScopedValue<java.lang.String> USER;"))
+        .isEqualTo("ScopedValue<String> USER;");
+    assertThat(TipWriter.shortNames("java.lang.foreign.Arena a = java.util.Map.Entry.class;"))
+        .isEqualTo("Arena a = Map.Entry.class;");
+  }
+
+  @Test
+  void otherPackagesStringsAndLookalikesKeepTheirNames() {
+    for (final String same :
+        List.of(
+            "java.io.File f;",
+            "java.util.zip.CRC32 c;",
+            "String s = \"java.util.List\" + x;",
+            "String s = \"a \\\" java.util.List\";",
+            "myjava.util.List l;",
+            "javaxutil.List l;",
+            "var p = java.util.x;")) {
+      assertThat(TipWriter.shortNames(same)).isEqualTo(same);
+    }
+    assertThat(TipWriter.shortNames("String s = \"$1 java.util.List\"; java.util.List<String> l;"))
+        .isEqualTo("String s = \"$1 java.util.List\"; List<String> l;");
+  }
+
+  @Test
+  void onlyCodeIsShortenedAndNeverWhatAProgramPrints() {
+    final Content.Panel code =
+        new Content.Panel("Code", true, List.of("java.util.List<String> l;"));
+    final Content.Panel text = new Content.Panel("Notes", false, List.of("Use java.util.List."));
+    final Content compared = TipWriter.shortNames(shaped("h", text, code));
+    assertThat(compared.before()).isEqualTo(text);
+    assertThat(compared.after().lines()).containsExactly("List<String> l;");
+    assertThat(compared.after().label()).isEqualTo("Code");
+    assertThat(compared.after().code()).isTrue();
+    final Content printed =
+        TipWriter.shortNames(shaped("h", code, code).withTemplate(Content.CODE_OUTPUT));
+    assertThat(printed.before().lines()).containsExactly("List<String> l;");
+    assertThat(printed.after()).isEqualTo(code);
+    assertThat(printed.template()).isEqualTo(Content.CODE_OUTPUT);
+    final Content whole = TipWriter.shortNames(Samples.content("Java 25").withProof(List.of("x")));
+    assertThat(whole).isEqualTo(Samples.content("Java 25").withProof(List.of("x")));
+  }
+
+  @Test
+  void aLineTooLongOnlyForItsPackagesIsShortenedAndNotRefused() {
+    final String full =
+        "static java.util.function.Supplier<java.util.ArrayList<String>> f4 ="
+            + " () -> new java.util.ArrayList<>();";
+    assertThat(full.length()).isGreaterThan(TipWriter.MAX_CODE_LINE);
+    final Chat chat = new Chat(GOOD.replace("static int one() { return 1; }", full), OK);
+    final TipWriter.Written written = writer(chat).write(Samples.topic(), List.of());
+    assertThat(written.problem()).isEmpty();
+    assertThat(written.content().before().lines())
+        .containsExactly("static Supplier<ArrayList<String>> f4 = () -> new ArrayList<>();");
+    assertThat(chat.asked.get(1).userPrompt()).doesNotContain("java.util");
+  }
+
+  @Test
+  void thePromptAsksForShortNames() {
+    final Chat chat = new Chat(GOOD, OK);
+    writer(chat).write(Samples.topic(), List.of());
+    assertThat(chat.asked.getFirst().userPrompt())
+        .contains("(Supplier, never java.util.function.Supplier)");
   }
 
   @Test

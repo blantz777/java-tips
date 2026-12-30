@@ -75,7 +75,10 @@ public class TipWriter {
       method), written as in a style guide: normal spacing, one statement per line, two-space
       indent, never squeezed together. At most %8$d characters each (a long one is wrapped on the
       poster, so prefer short), and they compile on Java 27 with these packages imported, and no
-      others (write no import lines; name a type of another package in full): %23$s.
+      others: %23$s.
+      Write no import lines. Name the types of those packages and of java.lang by their short
+      names (Supplier, never java.util.function.Supplier); name a type of any other package in
+      full.
       That class has no name you can use: code that needs a constructor or initialiser blocks
       puts them in a nested "static class" of its own.
       The code uses no files, network, other processes or reflection (nothing of java.io,
@@ -157,6 +160,18 @@ public class TipWriter {
       Pattern.compile(
           "^((?:(?:public|protected|private|final|abstract|sealed|non-sealed)\\s+)*)"
               + "((?:class|record|enum|interface)\\s.*)$");
+
+  /**
+   * A string literal, or the package before a type that needs none: one of the imported packages or
+   * java.lang, followed by the type's capital letter.
+   */
+  private static final Pattern PACKAGE =
+      Pattern.compile(
+          "\"(?:\\\\.|[^\"\\\\])*\"|\\b(?:"
+              + Stream.concat(CodeCheck.IMPORTS.stream(), Stream.of("java.lang"))
+                  .map(Pattern::quote)
+                  .collect(Collectors.joining("|"))
+              + ")\\.(?=[A-Z])");
 
   /** A check that cannot fail or cannot pass: it proves nothing. */
   private static final Pattern CONSTANT_CHECK = Pattern.compile("\\bcheck\\(\\s*(true|false)\\s*,");
@@ -336,7 +351,8 @@ public class TipWriter {
                     .withMaxTokens(4000)
                     .withTemperature(0.4))
             .text();
-    final Content content = parse(reply, topic.template()).withTemplate(topic.template());
+    final Content content =
+        shortNames(parse(reply, topic.template()).withTemplate(topic.template()));
     final String shape = shape(content);
     if (!shape.isEmpty()) throw new Refused(shape);
     final boolean output = Content.CODE_OUTPUT.equals(topic.template());
@@ -537,6 +553,41 @@ public class TipWriter {
     final List<String> lines = new ArrayList<>(text.lines().map(String::stripTrailing).toList());
     while (!lines.isEmpty() && lines.getLast().isEmpty()) lines.removeLast();
     return lines;
+  }
+
+  /**
+   * The poster with the types of the imported packages named without their package. A model often
+   * names them in full all the same, which makes a line too long for the poster and says nothing:
+   * the code compiles the same either way. What a program prints is left as it is, and so is every
+   * string in the code.
+   */
+  static Content shortNames(final Content c) {
+    final Content.Panel after =
+        Content.CODE_OUTPUT.equals(c.template()) ? c.after() : shortNames(c.after());
+    return new Content(
+        c.headline(),
+        c.point(),
+        shortNames(c.before()),
+        after,
+        c.verdict(),
+        c.post(),
+        c.preview(),
+        c.template(),
+        c.items(),
+        c.proof());
+  }
+
+  private static Content.Panel shortNames(final Content.Panel p) {
+    if (!p.code()) return p;
+    return new Content.Panel(
+        p.label(), true, p.lines().stream().map(TipWriter::shortNames).toList());
+  }
+
+  /** A line of code with the types of the imported packages named without their package. */
+  static String shortNames(final String line) {
+    return PACKAGE
+        .matcher(line)
+        .replaceAll(m -> m.group().startsWith("\"") ? Matcher.quoteReplacement(m.group()) : "");
   }
 
   /** The poster's content in a model's reply, which may come with words or a code fence around. */
