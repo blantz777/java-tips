@@ -1,5 +1,7 @@
 # Java Tips
 
+![Java Tips: a topic becomes before-and-after code, the code is compiled, and the tip becomes a poster](docs/banner.svg)
+
 One Java tip a day (cluster-build#67): the app suggests a tip, the user accepts or vetoes it, an
 accepted tip is written, checked and drawn as a poster, and the user posts it on LinkedIn by hand.
 A veto brings another suggestion at once; vetoes and their reasons are kept, and a vetoed topic never
